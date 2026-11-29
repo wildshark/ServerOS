@@ -17,3 +17,4 @@ internal/ui/dist/
 .DS_Store
 Thumbs.db
 *.log
+AGENTS.md
