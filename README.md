@@ -1,16 +1,34 @@
 # ServerOS — A Desktop for Your Linux Servers
 
-**Version:** 1.0.0  
-A browser-based operating system desktop for your Linux servers over **plain SSH** (`golang.org/x/crypto/ssh` + `sftp`). **Nothing to install on the server.**
+**Version:** 1.8.0
 
-## Features (14 Integrated OS Apps)
-1. **Terminal** — Full `xterm.js` interactive PTY shell over WebSocket.
-2. **Files (SFTP)** — Browse directories, inspect/edit files, create folders, delete entries.
-3. **Services** — Manage `systemd` units (`start`, `stop`, `restart`).
-4. **Docker** — List containers, control lifecycle, and view live container logs.
+## Introduction of ServerOS
+**ServerOS** is a complete, Kali-inspired desktop operating system environment for managing your Linux servers **exclusively over plain SSH** (`golang.org/x/crypto/ssh` + `sftp`).  
+**Nothing is installed on the target server** — no agents, no background daemons, no extra open ports.
+
+You can run ServerOS as a **standalone native Windows desktop application** (`serveros-desktop.exe` with zero external files or browser required), as a **local web server / MCP server** (`serveros.exe`), or inside **Docker / Docker Compose**.
+
+---
+
+## Why ServerOS
+- **Zero Server Footprint:** Works on any standard Linux machine with OpenSSH enabled. No agent installation, no root-only sidecars, and no extra attack surface.
+- **One OS Instead of 12 Tools:** Replaces juggling separate SSH terminals, SFTP clients, `systemctl` cheatsheets, `journalctl` commands, `ss` lookups, SSH port-forwarding flags, and S3 consoles with one cohesive desktop.
+- **Safe Local-First Security:** SSH keys, passwords, and S3 credentials are encrypted at rest with **AES-256-GCM**, remote commands use strict allowlists and POSIX `ShellQuote`, host keys are verified via `known_hosts` or explicit SHA-256 fingerprint confirmation, and the built-in Browser tunnels strictly to loopback (`127.0.0.1` / `localhost`) over SSH.
+- **AI & Automation Ready:** Includes a built-in **MCP (Model Context Protocol)** stdio server (`serveros mcp`) with ready-to-use configs for **Gemini CLI** and **OpenCode CLI**.
+- **Run Anywhere:** Double-click a single self-contained Windows executable (`serveros-desktop.exe`), launch the web UI, or deploy via `docker compose up -d --build`.
+
+---
+
+## Features
+
+### 16 Integrated Desktop Apps
+1. **Terminal** — Full `xterm.js` (`xterm-256color`) interactive PTY shell over WebSocket.
+2. **Files (SFTP)** — Browse directories, inspect/edit files inline, create folders, and delete entries.
+3. **Services** — Inspect `systemd` units and run `start`, `stop`, `restart`, or `reload`.
+4. **Docker** — List containers, control container lifecycle, and view live logs.
 5. **Logs** — Query and filter `journalctl` system and unit logs.
 6. **Cron** — View, add, and remove scheduled `crontab` jobs.
-7. **Nginx** — Inspect/edit `/etc/nginx/sites-enabled` configs and run `nginx -t`.
+7. **Nginx** — Inspect/edit `/etc/nginx/sites-enabled` virtual hosts and run `nginx -t`.
 8. **Ports** — Inspect listening TCP/UDP sockets (`ss -tulnp`) and open internal ports in Browser.
 9. **Browser** — Built-in HTTP reverse proxy tunneled over SSH (`direct-tcpip`) to `127.0.0.1:<port>`.
 10. **Disk** — Visual storage bars and filesystem mount usage (`df -hT`).
@@ -18,9 +36,19 @@ A browser-based operating system desktop for your Linux servers over **plain SSH
 12. **SSH Keys** — View, authorize, and revoke `~/.ssh/authorized_keys`.
 13. **Packages** — Search installed packages across `dpkg`, `rpm`, and `apk`.
 14. **Git** — Inspect remote repository status, branch, commit, and run `fetch` / `pull`.
+15. **S3 Storage** — Browse, preview, edit, upload, and delete objects across AWS S3, MinIO, Cloudflare R2, DigitalOcean Spaces, and Demo S3 using AWS SigV4 + AES-256-GCM encrypted profiles.
+16. **MCP & AI CLIs** — Built-in `stdio` JSON-RPC 2.0 MCP server (`serveros mcp`) and config generator (`serveros cli-config`) for **Gemini CLI** and **OpenCode CLI**.
+
+### Kali Desktop OS Experience
+- **Kali Xfce-Style Panel & Whisker Menu:** Categorized **Applications** launcher, 4 virtual workspaces (`1 | 2 | 3 | 4`), active workspace window taskbar, and `Ctrl+K` Spotlight launcher.
+- **Window Manager:** Draggable, minimizable, maximizable windows with z-index focus stacking.
+- **Customizable Desktop:** Built-in Kali/Matrix/Aurora wallpapers, custom image upload/URL with dim control, drag-and-drop snap-to-grid desktop shortcuts, taskbar-to-desktop shortcut creation/removal, and configurable **Bottom / Left / Right** taskbar with **Auto-Hide**.
+- **Built-in Demo Mode:** Pre-configured Demo Linux Server & Demo S3 bucket for instant offline exploration.
+
+---
 
 ## Technology Stack
-- **Backend:** Go 1.27 (`net/http`, `golang.org/x/crypto/ssh`, `github.com/pkg/sftp`, `github.com/gorilla/websocket`)
+- **Backend:** Go 1.27 (`net/http`, `golang.org/x/crypto/ssh`, `github.com/pkg/sftp`, `github.com/gorilla/websocket`, `github.com/jchv/go-webview2`)
 - **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4, `@xterm/xterm`, `lucide-react`
 - **Security:** AES-256-GCM encrypted credential vault, POSIX `ShellQuote`, strict identifier allowlists, loopback-only SSH tunnel proxy, host key fingerprint verification.
 
@@ -33,7 +61,7 @@ A browser-based operating system desktop for your Linux servers over **plain SSH
    go build -ldflags="-H windowsgui" -o serveros-desktop.exe ./cmd/serveros-desktop
    ```
 3. Run:
-   - **Standalone Windows Desktop App (no browser needed):** double-click `serveros-desktop.exe`
+   - **Standalone Windows Desktop App (no browser or extra files needed):** double-click `serveros-desktop.exe`
    - **Web / MCP Server:** run `./serveros.exe` and open `http://127.0.0.1:8443`
    - **Docker / Docker Compose:**
      ```bash
