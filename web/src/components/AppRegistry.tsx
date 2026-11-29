@@ -1,0 +1,51 @@
+import type { ComponentType } from 'react';
+import {
+  Terminal,
+  FolderOpen,
+  Cog,
+  Container,
+  ScrollText,
+  Clock,
+  Server,
+  Network,
+  Globe,
+  HardDrive,
+  ShieldCheck,
+  KeyRound,
+  Package,
+  GitBranch,
+  Bot,
+  Database,
+} from 'lucide-react';
+import type { AppId } from '../types';
+
+export interface AppMeta {
+  id: AppId;
+  title: string;
+  shortTitle: string;
+  description: string;
+  color: string;
+  icon: ComponentType<{ className?: string }>;
+  defaultSize: { w: number; h: number };
+}
+
+export const APPS: AppMeta[] = [
+  { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', description: 'Interactive SSH PTY shell', color: 'text-emerald-400', icon: Terminal, defaultSize: { w: 760, h: 460 } },
+  { id: 'files', title: 'Files (SFTP)', shortTitle: 'Files', description: 'Browse & edit remote files', color: 'text-amber-400', icon: FolderOpen, defaultSize: { w: 820, h: 500 } },
+  { id: 'services', title: 'Services', shortTitle: 'Services', description: 'Systemd unit control', color: 'text-sky-400', icon: Cog, defaultSize: { w: 680, h: 460 } },
+  { id: 'docker', title: 'Docker', shortTitle: 'Docker', description: 'Containers & live logs', color: 'text-cyan-400', icon: Container, defaultSize: { w: 720, h: 460 } },
+  { id: 'logs', title: 'Logs', shortTitle: 'Logs', description: 'Journald system logs', color: 'text-violet-400', icon: ScrollText, defaultSize: { w: 760, h: 460 } },
+  { id: 'cron', title: 'Cron', shortTitle: 'Cron', description: 'Scheduled crontab jobs', color: 'text-orange-400', icon: Clock, defaultSize: { w: 620, h: 400 } },
+  { id: 'nginx', title: 'Nginx', shortTitle: 'Nginx', description: 'Virtual hosts & nginx -t', color: 'text-green-400', icon: Server, defaultSize: { w: 760, h: 460 } },
+  { id: 'ports', title: 'Ports', shortTitle: 'Ports', description: 'Listening TCP/UDP sockets', color: 'text-indigo-400', icon: Network, defaultSize: { w: 680, h: 420 } },
+  { id: 'browser', title: 'Browser', shortTitle: 'Browser', description: 'Tunneled internal web apps', color: 'text-blue-400', icon: Globe, defaultSize: { w: 860, h: 540 } },
+  { id: 'disk', title: 'Disk', shortTitle: 'Disk', description: 'Mounts & storage usage', color: 'text-yellow-400', icon: HardDrive, defaultSize: { w: 620, h: 400 } },
+  { id: 'security', title: 'Login Security', shortTitle: 'Security', description: 'UFW, Fail2ban & logins', color: 'text-rose-400', icon: ShieldCheck, defaultSize: { w: 700, h: 480 } },
+  { id: 'sshkeys', title: 'SSH Keys', shortTitle: 'SSH Keys', description: 'Manage authorized_keys', color: 'text-amber-300', icon: KeyRound, defaultSize: { w: 660, h: 400 } },
+  { id: 'packages', title: 'Packages', shortTitle: 'Packages', description: 'Installed apt/rpm/apk', color: 'text-teal-400', icon: Package, defaultSize: { w: 620, h: 440 } },
+  { id: 'git', title: 'Git', shortTitle: 'Git', description: 'Remote repo status & pull', color: 'text-orange-300', icon: GitBranch, defaultSize: { w: 660, h: 440 } },
+  { id: 's3', title: 'S3 Storage', shortTitle: 'S3', description: 'S3 buckets, objects & config', color: 'text-[#00d4ff]', icon: Database, defaultSize: { w: 800, h: 500 } },
+  { id: 'mcp', title: 'MCP & AI CLIs', shortTitle: 'MCP/CLI', description: 'MCP, Gemini CLI & OpenCode', color: 'text-[#6ea8fe]', icon: Bot, defaultSize: { w: 680, h: 480 } },
+];
+
+export const APP_MAP: Record<AppId, AppMeta> = Object.fromEntries(APPS.map((a) => [a.id, a])) as Record<AppId, AppMeta>;

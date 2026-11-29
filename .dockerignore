@@ -1,0 +1,7 @@
+.git/
+.env
+.serveros/
+*.exe
+web/node_modules/
+internal/ui/dist/
+*.log

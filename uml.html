@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ServerOS — Enterprise UML Architecture</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'dark',
+            themeVariables: {
+                darkMode: true,
+                background: '#1E1E1E',
+                primaryColor: '#2d2d2d',
+                primaryTextColor: '#dcdcdc',
+                primaryBorderColor: '#c49216',
+                lineColor: '#FFD700',
+                secondaryColor: '#2d2d2d',
+                tertiaryColor: '#454545',
+                classText: '#dcdcdc'
+            }
+        });
+    </script>
+    <style>
+        :root {
+            --primary-100: #FFD700;
+            --primary-200: #ddb900;
+            --primary-300: #917800;
+            --accent-100: #c49216;
+            --accent-200: #5e3b00;
+            --text-100: #dcdcdc;
+            --text-200: #929292;
+            --bg-100: #1E1E1E;
+            --bg-200: #2d2d2d;
+            --bg-300: #454545;
+        }
+        body {
+            background-color: var(--bg-100);
+            color: var(--text-100);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            padding: 2rem 0;
+        }
+        .uml-card {
+            background: var(--bg-200);
+            border: 1px solid var(--bg-300);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        .uml-title {
+            color: var(--primary-100);
+            font-weight: 700;
+            border-bottom: 2px solid var(--accent-100);
+            padding-bottom: 0.5rem;
+            margin-bottom: 1.25rem;
+        }
+        .mermaid {
+            background: var(--bg-100);
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid var(--bg-300);
+            overflow-x: auto;
+        }
+        #section-class-diagram .mermaid,
+        #section-class-diagram .mermaid text,
+        #section-class-diagram .mermaid text tspan,
+        #section-class-diagram .mermaid .label,
+        #section-class-diagram .mermaid .classTitle,
+        #section-class-diagram .mermaid .classText,
+        #section-class-diagram svg text,
+        #section-class-diagram svg text *,
+        #section-class-diagram svg tspan,
+        #section-class-diagram .classGroup text {
+            fill: #dcdcdc !important;
+            color: #dcdcdc !important;
+            stroke: none !important;
+        }
+    </style>
+</head>
+<body>
+<div class="container-lg">
+    <header class="mb-4">
+        <h1 class="fw-bold" style="color: var(--primary-100);">ServerOS — System UML Diagrams</h1>
+        <p style="color: var(--text-200);">Version 1.0.0 | Zero-Agent Linux Server Desktop over Plain SSH</p>
+    </header>
+
+    <div class="row">
+        <div class="col-lg-6">
+            <div class="uml-card">
+                <h3 class="uml-title">1. Use Case Diagram</h3>
+                <div class="mermaid">
+flowchart LR
+    Admin((SysAdmin / DevOps))
+    Admin --> UC1[Connect via Plain SSH]
+    Admin --> UC2[Interactive PTY Terminal]
+    Admin --> UC3[Browse & Edit Files via SFTP]
+    Admin --> UC4[Manage Systemd Services & Cron]
+    Admin --> UC5[Control Docker Containers]
+    Admin --> UC6[Inspect Logs, Ports & Disk]
+    Admin --> UC7[Tunnel Remote Web Apps in Browser]
+    Admin --> UC8[Audit Login Security & SSH Keys]
+    Admin --> UC9[Manage Packages, Nginx & Git]
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="uml-card">
+                <h3 class="uml-title">2. Component & Deployment Diagram</h3>
+                <div class="mermaid">
+flowchart TB
+    subgraph Local["Local Workstation (Windows / macOS / Linux)"]
+        UI["React Desktop OS UI (xterm.js + 14 Apps)"]
+        API["Go HTTP/WebSocket API (:8443)"]
+        Vault["AES-256-GCM Credential Vault"]
+        Pool["SSH Session Manager"]
+        UI <-->|REST + WS| API
+        API --> Vault
+        API --> Pool
+    end
+    subgraph Remote["Target Linux Server (Zero Agents Installed)"]
+        SSHD["OpenSSH Daemon (:22)"]
+        SFTP["SFTP Subsystem"]
+        Shell["Standard Linux CLI (systemctl, docker, ss, git...)"]
+        Loopback["Internal Web Services (127.0.0.1:*)"]
+        SSHD --> SFTP
+        SSHD --> Shell
+        SSHD --> Loopback
+    end
+    Pool <-->|Encrypted SSHv2| SSHD
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row" id="section-class-diagram">
+        <div class="col-lg-12">
+            <div class="uml-card">
+                <h3 class="uml-title">3. Class Diagram</h3>
+                <div class="mermaid">
+classDiagram
+    class Session {
+        &lt;&lt;interface&gt;&gt;
+        +ID() string
+        +Info() ServerInfo
+        +Exec(ctx, cmd) ExecResult
+        +StartPTY(cols, rows) PTYSession
+        +SFTPList(path) []FileEntry
+        +SFTPRead(path) []byte
+        +SFTPWrite(path, data) error
+        +DialTunnel(addr) net.Conn
+        +Close() error
+    }
+    class SSHSession {
+        -client *ssh.Client
+        -sftp *sftp.Client
+        +Exec(ctx, cmd) ExecResult
+        +StartPTY(cols, rows) PTYSession
+        +DialTunnel(addr) net.Conn
+    }
+    class DemoSession {
+        -files map~string,DemoFile~
+        -services []ServiceUnit
+        -containers []ContainerInfo
+        +Exec(ctx, cmd) ExecResult
+    }
+    class Manager {
+        -sessions map~string,Session~
+        -store *ProfileStore
+        +Connect(profile) Session
+        +Get(id) Session
+        +Disconnect(id) error
+    }
+    class ProfileStore {
+        -vault *Vault
+        +Save(profile) error
+        +List() []ServerProfile
+        +Delete(id) error
+    }
+    Session <|.. SSHSession
+    Session <|.. DemoSession
+    Manager o-- Session
+    Manager --> ProfileStore
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-6">
+            <div class="uml-card">
+                <h3 class="uml-title">4. Sequence Diagram (SSH Tunnel Browser)</h3>
+                <div class="mermaid">
+sequenceDiagram
+    participant U as User (Desktop Browser App)
+    participant A as Go API (/api/servers/:id/browser/proxy)
+    participant S as SSHSession
+    participant R as Remote Linux Server (127.0.0.1:port)
+    U->>A: GET ?target=http://127.0.0.1:9090/
+    A->>A: Validate loopback target & strip hop headers
+    A->>S: DialTunnel("127.0.0.1:9090")
+    S->>R: SSH direct-tcpip channel
+    R-->>S: HTTP Response
+    S-->>A: Stream response body
+    A-->>U: Render proxied app inside OS Browser window
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="uml-card">
+                <h3 class="uml-title">5. Activity Diagram (Command Execution & Security)</h3>
+                <div class="mermaid">
+flowchart TD
+    Start([API Request]) --> Auth{Origin & Session Valid?}
+    Auth -- No --> Deny[403 Forbidden]
+    Auth -- Yes --> Validate{Input Allowlist Valid?}
+    Validate -- No --> BadReq[400 Bad Request]
+    Validate -- Yes --> Escape[Apply POSIX shellQuote]
+    Escape --> Exec[Run via SSH Exec Channel]
+    Exec --> Parse[Parse Structured Output]
+    Parse --> Resp([200 JSON Response])
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

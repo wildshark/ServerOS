@@ -1,0 +1,19 @@
+# Environment & secrets
+.env
+*.local
+.serveros/
+
+# Build artifacts
+/bin/
+/dist/
+*.exe
+*.exe~
+*.tsbuildinfo
+web/node_modules/
+web/dist/
+internal/ui/dist/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+*.log

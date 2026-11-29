@@ -1,0 +1,65 @@
+@import "tailwindcss";
+@import "@xterm/xterm/css/xterm.css";
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(54, 123, 240, 0.28);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 212, 255, 0.55);
+  }
+}
+
+.kali-wallpaper {
+  background-color: #070b14;
+  background-image:
+    radial-gradient(circle at 50% 45%, rgba(54, 123, 240, 0.16) 0%, transparent 55%),
+    radial-gradient(circle at 18% 80%, rgba(0, 212, 255, 0.08) 0%, transparent 45%),
+    linear-gradient(rgba(54, 123, 240, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(54, 123, 240, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.kali-wallpaper-crimson {
+  background-color: #09060a;
+  background-image:
+    radial-gradient(circle at 50% 45%, rgba(225, 29, 72, 0.18) 0%, transparent 55%),
+    linear-gradient(rgba(225, 29, 72, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(225, 29, 72, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
+}
+
+.kali-wallpaper-matrix {
+  background-color: #040b07;
+  background-image:
+    radial-gradient(circle at 50% 45%, rgba(16, 185, 129, 0.15) 0%, transparent 55%),
+    linear-gradient(rgba(16, 185, 129, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 185, 129, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+}
+
+.kali-wallpaper-aurora {
+  background:
+    radial-gradient(circle at 25% 25%, rgba(56, 189, 248, 0.18), transparent 50%),
+    radial-gradient(circle at 75% 75%, rgba(139, 92, 246, 0.18), transparent 50%),
+    #070b17;
+}
+
+.kali-wallpaper-obsidian {
+  background: #0b0f17;
+}
+
+.kali-dragon-glow {
+  filter: drop-shadow(0 0 28px rgba(54, 123, 240, 0.25));
+}

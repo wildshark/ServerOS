@@ -1,0 +1,721 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"serveros/internal/mcp"
+	"serveros/internal/modules"
+	"serveros/internal/s3store"
+	"serveros/internal/security"
+	"serveros/internal/sshcore"
+)
+
+// Server exposes the REST + WebSocket API for ServerOS.
+type Server struct {
+	manager        *sshcore.Manager
+	s3             *s3store.Store
+	allowedOrigins []string
+	upgrader       websocket.Upgrader
+}
+
+// NewServer constructs an API Server.
+func NewServer(manager *sshcore.Manager, s3 *s3store.Store, allowedOrigins []string) *Server {
+	s := &Server{
+		manager:        manager,
+		s3:             s3,
+		allowedOrigins: allowedOrigins,
+	}
+	s.upgrader = websocket.Upgrader{
+		CheckOrigin: func(r *http.Request) bool {
+			return security.IsOriginAllowed(r.Header.Get("Origin"), allowedOrigins)
+		},
+	}
+	return s
+}
+
+// Routes registers all API endpoints on a ServeMux.
+func (s *Server) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/health", s.handleHealth)
+	mux.HandleFunc("/api/mcp/info", s.handleMCPInfo)
+	mux.HandleFunc("/api/servers", s.handleServers)
+	mux.HandleFunc("/api/servers/", s.handleServerSubroutes)
+	mux.HandleFunc("/api/s3/profiles", s.handleS3Profiles)
+	mux.HandleFunc("/api/s3/profiles/", s.handleS3Subroutes)
+}
+
+type apiResponse struct {
+	OK    bool   `json:"ok"`
+	Data  any    `json:"data,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(apiResponse{OK: status < 400, Data: payload})
+}
+
+func writeErr(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(apiResponse{OK: false, Error: msg})
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": "1.1.0"})
+}
+
+func (s *Server) handleMCPInfo(w http.ResponseWriter, _ *http.Request) {
+	exe, err := os.Executable()
+	if err != nil {
+		exe = "serveros"
+	}
+	exe = filepath.Clean(exe)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"executable": exe,
+		"tools":      mcp.Tools(),
+		"geminiCli": map[string]any{
+			"configPath": "~/.gemini/settings.json",
+			"command":    "gemini",
+			"snippet": map[string]any{
+				"mcpServers": map[string]any{
+					"serveros": map[string]any{
+						"command": exe,
+						"args":    []string{"mcp"},
+					},
+				},
+			},
+		},
+		"opencodeCli": map[string]any{
+			"configPath": "~/.config/opencode/opencode.json",
+			"command":    "opencode",
+			"snippet": map[string]any{
+				"mcp": map[string]any{
+					"serveros": map[string]any{
+						"type":    "local",
+						"command": []string{exe, "mcp"},
+						"enabled": true,
+					},
+				},
+			},
+		},
+	})
+}
+
+func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, s.manager.ListProfiles())
+	case http.MethodPost:
+		var req sshcore.ServerProfile
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid JSON body")
+			return
+		}
+		if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Host) == "" || strings.TrimSpace(req.Username) == "" {
+			writeErr(w, http.StatusBadRequest, "name, host, and username are required")
+			return
+		}
+		prof, err := s.manager.SaveProfile(req)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusCreated, prof)
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *Server) handleServerSubroutes(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/api/servers/")
+	parts := strings.SplitN(rest, "/", 2)
+	id := parts[0]
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "missing server id")
+		return
+	}
+	sub := ""
+	if len(parts) == 2 {
+		sub = parts[1]
+	}
+
+	switch sub {
+	case "":
+		if r.Method == http.MethodDelete {
+			if err := s.manager.DeleteProfile(id); err != nil {
+				writeErr(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+			return
+		}
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+	case "connect":
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		sess, err := s.manager.Connect(id)
+		if err != nil {
+			var hkErr *sshcore.HostKeyUntrustedError
+			if errors.As(err, &hkErr) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"ok":          false,
+					"error":       hkErr.Error(),
+					"fingerprint": hkErr.Fingerprint,
+					"keyType":     hkErr.KeyType,
+				})
+				return
+			}
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, sess.Profile())
+	case "disconnect":
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		_ = s.manager.Disconnect(id)
+		writeJSON(w, http.StatusOK, map[string]bool{"connected": false})
+	case "terminal":
+		s.handleTerminalWS(w, r, id)
+	default:
+		sess, err := s.manager.GetSession(id)
+		if err != nil {
+			writeErr(w, http.StatusPreconditionFailed, err.Error())
+			return
+		}
+		s.dispatchModule(w, r, sess, sub)
+	}
+}
+
+func (s *Server) dispatchModule(w http.ResponseWriter, r *http.Request, sess sshcore.Session, sub string) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	switch sub {
+	case "overview":
+		ov, err := modules.GetOverview(ctx, sess)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, ov)
+
+	case "files/list":
+		p := r.URL.Query().Get("path")
+		entries, err := sess.SFTPList(p)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, entries)
+
+	case "files/read":
+		p := r.URL.Query().Get("path")
+		data, err := sess.SFTPRead(p)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"path": p, "content": string(data)})
+
+	case "files/write":
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var body struct {
+			Path    string `json:"path"`
+			Content string `json:"content"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&body); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		if err := sess.SFTPWrite(body.Path, []byte(body.Content)); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"saved": true})
+
+	case "files/mkdir":
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var body struct {
+			Path string `json:"path"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		if err := sess.SFTPMkdir(body.Path); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"created": true})
+
+	case "files/delete":
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var body struct {
+			Path string `json:"path"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		if err := sess.SFTPRemove(body.Path); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+
+	case "services":
+		if r.Method == http.MethodGet {
+			list, err := modules.ListServices(ctx, sess)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, list)
+			return
+		}
+		if r.Method == http.MethodPost {
+			var body struct {
+				Unit   string `json:"unit"`
+				Action string `json:"action"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				writeErr(w, http.StatusBadRequest, "invalid JSON")
+				return
+			}
+			res, err := modules.ControlService(ctx, sess, body.Unit, body.Action)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, res)
+			return
+		}
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+
+	case "docker":
+		if r.Method == http.MethodGet {
+			list, err := modules.ListContainers(ctx, sess)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, list)
+			return
+		}
+		if r.Method == http.MethodPost {
+			var body struct {
+				ID     string `json:"id"`
+				Action string `json:"action"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				writeErr(w, http.StatusBadRequest, "invalid JSON")
+				return
+			}
+			res, err := modules.ControlContainer(ctx, sess, body.ID, body.Action)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, res)
+			return
+		}
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+
+	case "logs":
+		unit := r.URL.Query().Get("unit")
+		lines, _ := strconv.Atoi(r.URL.Query().Get("lines"))
+		out, err := modules.GetLogs(ctx, sess, unit, lines)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"logs": out})
+
+	case "cron":
+		if r.Method == http.MethodGet {
+			lines, err := modules.GetCron(ctx, sess)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, lines)
+			return
+		}
+		if r.Method == http.MethodPost {
+			var body struct {
+				Lines []string `json:"lines"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				writeErr(w, http.StatusBadRequest, "invalid JSON")
+				return
+			}
+			if err := modules.SaveCron(ctx, sess, body.Lines); err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]bool{"saved": true})
+			return
+		}
+
+	case "nginx":
+		if r.Method == http.MethodGet {
+			sites, err := modules.ListNginxSites(ctx, sess)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, sites)
+			return
+		}
+		if r.Method == http.MethodPost {
+			res, err := modules.TestNginx(ctx, sess)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, res)
+			return
+		}
+
+	case "ports":
+		list, err := modules.ListPorts(ctx, sess)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+
+	case "browser/proxy":
+		s.handleBrowserProxy(w, r, sess)
+
+	case "disk":
+		list, err := modules.ListDisks(ctx, sess)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+
+	case "security":
+		sum, err := modules.GetSecuritySummary(ctx, sess)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, sum)
+
+	case "sshkeys":
+		if r.Method == http.MethodGet {
+			keys, err := modules.ListSSHKeys(ctx, sess)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, keys)
+			return
+		}
+		if r.Method == http.MethodPost {
+			var body struct {
+				Key string `json:"key"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				writeErr(w, http.StatusBadRequest, "invalid JSON")
+				return
+			}
+			if err := modules.AddSSHKey(ctx, sess, body.Key); err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]bool{"added": true})
+			return
+		}
+		if r.Method == http.MethodDelete {
+			idx, err := strconv.Atoi(r.URL.Query().Get("index"))
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, "invalid index")
+				return
+			}
+			if err := modules.RemoveSSHKey(ctx, sess, idx); err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]bool{"removed": true})
+			return
+		}
+
+	case "packages":
+		list, err := modules.ListPackages(ctx, sess)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+
+	case "git":
+		repo := r.URL.Query().Get("path")
+		if r.Method == http.MethodGet {
+			gs, err := modules.GetGitStatus(ctx, sess, repo)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, gs)
+			return
+		}
+		if r.Method == http.MethodPost {
+			var body struct {
+				Path   string `json:"path"`
+				Action string `json:"action"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				writeErr(w, http.StatusBadRequest, "invalid JSON")
+				return
+			}
+			res, err := modules.RunGitAction(ctx, sess, body.Path, body.Action)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, res)
+			return
+		}
+
+	default:
+		writeErr(w, http.StatusNotFound, "unknown module endpoint")
+	}
+}
+
+func (s *Server) handleBrowserProxy(w http.ResponseWriter, r *http.Request, sess sshcore.Session) {
+	rawTarget := r.URL.Query().Get("target")
+	u, dialAddr, err := security.ValidateLoopbackTarget(rawTarget)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	transport := &http.Transport{
+		DialContext: func(_ context.Context, _, _ string) (net.Conn, error) {
+			return sess.DialTunnel(dialAddr)
+		},
+	}
+	client := &http.Client{Transport: transport, Timeout: 10 * time.Second}
+
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, u.String(), nil)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "tunnel error: "+err.Error())
+		return
+	}
+	defer resp.Body.Close()
+
+	ct := resp.Header.Get("Content-Type")
+	if ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, 4<<20))
+}
+
+func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request, id string) {
+	sess, err := s.manager.GetSession(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusPreconditionFailed)
+		return
+	}
+	ws, err := s.upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer ws.Close()
+
+	pty, err := sess.StartPTY(100, 30)
+	if err != nil {
+		_ = ws.WriteMessage(websocket.TextMessage, []byte("\r\nFailed to start PTY: "+err.Error()+"\r\n"))
+		return
+	}
+	defer pty.Close()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		buf := make([]byte, 4096)
+		for {
+			n, err := pty.Read(buf)
+			if n > 0 {
+				if wErr := ws.WriteMessage(websocket.BinaryMessage, buf[:n]); wErr != nil {
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	for {
+		msgType, data, err := ws.ReadMessage()
+		if err != nil {
+			break
+		}
+		if msgType == websocket.TextMessage {
+			var ctrl struct {
+				Type string `json:"type"`
+				Cols int    `json:"cols"`
+				Rows int    `json:"rows"`
+			}
+			if json.Unmarshal(data, &ctrl) == nil && ctrl.Type == "resize" && ctrl.Cols > 0 && ctrl.Rows > 0 {
+				_ = pty.Resize(ctrl.Cols, ctrl.Rows)
+				continue
+			}
+		}
+		if _, err := pty.Write(data); err != nil {
+			break
+		}
+	}
+	<-done
+}
+
+func (s *Server) handleS3Profiles(w http.ResponseWriter, r *http.Request) {
+	if s.s3 == nil {
+		writeErr(w, http.StatusServiceUnavailable, "S3 store not initialized")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, s.s3.List())
+	case http.MethodPost:
+		var req s3store.S3Profile
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid JSON body")
+			return
+		}
+		prof, err := s.s3.Upsert(req)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusCreated, prof)
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *Server) handleS3Subroutes(w http.ResponseWriter, r *http.Request) {
+	if s.s3 == nil {
+		writeErr(w, http.StatusServiceUnavailable, "S3 store not initialized")
+		return
+	}
+	rest := strings.TrimPrefix(r.URL.Path, "/api/s3/profiles/")
+	parts := strings.SplitN(rest, "/", 2)
+	id := parts[0]
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "missing S3 profile id")
+		return
+	}
+	sub := ""
+	if len(parts) == 2 {
+		sub = parts[1]
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+
+	switch sub {
+	case "":
+		if r.Method == http.MethodDelete {
+			if err := s.s3.Delete(id); err != nil {
+				writeErr(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+			return
+		}
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+	case "test":
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if err := s.s3.TestConnection(ctx, id); err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"connected": true})
+	case "objects":
+		prefix := r.URL.Query().Get("prefix")
+		list, err := s.s3.ListObjects(ctx, id, prefix)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+	case "object":
+		switch r.Method {
+		case http.MethodGet:
+			key := r.URL.Query().Get("key")
+			data, err := s.s3.GetObject(ctx, id, key)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]string{"key": key, "content": string(data)})
+		case http.MethodPost:
+			var body struct {
+				Key     string `json:"key"`
+				Content string `json:"content"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 5<<20)).Decode(&body); err != nil {
+				writeErr(w, http.StatusBadRequest, "invalid JSON")
+				return
+			}
+			if err := s.s3.PutObject(ctx, id, body.Key, []byte(body.Content)); err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]bool{"saved": true})
+		case http.MethodDelete:
+			key := r.URL.Query().Get("key")
+			if err := s.s3.DeleteObject(ctx, id, key); err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+		default:
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		}
+	default:
+		writeErr(w, http.StatusNotFound, "unknown S3 endpoint")
+	}
+}

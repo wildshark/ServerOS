@@ -1,0 +1,157 @@
+export type AuthType = 'key' | 'password' | 'demo';
+
+export interface ServerProfile {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  authType: AuthType;
+  trustedFingerprint?: string;
+  connected: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServerOverview {
+  hostname: string;
+  os: string;
+  kernel: string;
+  uptime: string;
+  load: string;
+  memTotal: string;
+  memUsed: string;
+  cpuCores: string;
+  ip: string;
+}
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  mode: string;
+  modTime: string;
+}
+
+export interface ServiceUnit {
+  name: string;
+  load: string;
+  active: string;
+  sub: string;
+  description: string;
+}
+
+export interface ContainerInfo {
+  id: string;
+  name: string;
+  image: string;
+  status: string;
+  ports: string;
+}
+
+export interface NginxSite {
+  name: string;
+  path: string;
+}
+
+export interface PortEntry {
+  proto: string;
+  state: string;
+  address: string;
+  process: string;
+}
+
+export interface DiskMount {
+  filesystem: string;
+  type: string;
+  size: string;
+  used: string;
+  avail: string;
+  usePct: string;
+  mount: string;
+}
+
+export interface SecuritySummary {
+  ufw: string[];
+  fail2ban: string[];
+  logins: string[];
+  failed: string[];
+}
+
+export interface PackageInfo {
+  name: string;
+  version: string;
+  status: string;
+}
+
+export interface GitStatus {
+  repoPath: string;
+  branch: string;
+  commit: string;
+  remote: string;
+  changes: string[];
+}
+
+export type AppId =
+  | 'terminal'
+  | 'files'
+  | 'services'
+  | 'docker'
+  | 'logs'
+  | 'cron'
+  | 'nginx'
+  | 'ports'
+  | 'browser'
+  | 'disk'
+  | 'security'
+  | 'sshkeys'
+  | 'packages'
+  | 'git'
+  | 'mcp'
+  | 's3';
+
+export interface S3Profile {
+  id: string;
+  name: string;
+  provider: 'aws' | 'minio' | 'r2' | 'spaces' | 'custom' | 'demo';
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  hasSecret: boolean;
+  usePathStyle: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface S3Object {
+  key: string;
+  name: string;
+  isDir: boolean;
+  size: number;
+  etag?: string;
+  lastModified?: string;
+}
+
+export interface MCPInfo {
+  executable: string;
+  tools: { name: string; description: string }[];
+  geminiCli: { configPath: string; command: string; snippet: Record<string, unknown> };
+  opencodeCli: { configPath: string; command: string; snippet: Record<string, unknown> };
+}
+
+export interface OSWindow {
+  id: string;
+  appId: AppId;
+  title: string;
+  workspace: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  minimized: boolean;
+  maximized: boolean;
+  props?: Record<string, string>;
+}
