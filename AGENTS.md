@@ -1,6 +1,3 @@
-
-
-
 A desktop for your Linux servers.
 Terminal, files, services, Docker, logs, cron, nginx, ports, a browser, disk, login security, SSH keys, packages and git o# GLOBAL\_AGENT.md
 
@@ -83,6 +80,7 @@ Track:
 Format:
 
 - Date
+- Time
 - Task
 - Status
 - Description
@@ -102,6 +100,7 @@ Track:
 Format:
 
 - Date
+- Time
 - Severity
 - Module
 - Description
@@ -143,7 +142,8 @@ Track:
 Format:
 
 - Vulnerability ID
-- Date
+- Date 
+- Time
 - Severity
 - Module
 - Description
