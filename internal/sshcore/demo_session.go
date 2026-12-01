@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"serveros/internal/security"
+	"zuno/internal/security"
 )
 
 type demoFile struct {
@@ -55,32 +55,32 @@ func NewDemoSession(profile ServerProfile) *DemoSession {
 	d := &DemoSession{
 		profile: profile,
 		files: map[string]*demoFile{
-			"/":                                  {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/etc":                               {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/etc/nginx":                         {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/etc/nginx/sites-enabled":           {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/etc/nginx/sites-enabled/api.conf":  {mode: "-rw-r--r--", modTime: now, content: []byte("server {\n    listen 80;\n    server_name api.prod-eu-01.internal;\n    location / {\n        proxy_pass http://127.0.0.1:8080;\n        proxy_set_header Host $host;\n    }\n}\n")},
+			"/":                                     {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/etc":                                  {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/etc/nginx":                            {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/etc/nginx/sites-enabled":              {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/etc/nginx/sites-enabled/api.conf":     {mode: "-rw-r--r--", modTime: now, content: []byte("server {\n    listen 80;\n    server_name api.prod-eu-01.internal;\n    location / {\n        proxy_pass http://127.0.0.1:8080;\n        proxy_set_header Host $host;\n    }\n}\n")},
 			"/etc/nginx/sites-enabled/grafana.conf": {mode: "-rw-r--r--", modTime: now, content: []byte("server {\n    listen 443 ssl;\n    server_name metrics.prod-eu-01.internal;\n    location / {\n        proxy_pass http://127.0.0.1:3000;\n    }\n}\n")},
-			"/var":                     {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/var/log":                 {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/var/log/syslog":          {mode: "-rw-r-----", modTime: now, content: []byte("Nov 29 09:30:01 prod-eu-01 systemd[1]: Started ServerOS Telemetry.\nNov 29 09:35:12 prod-eu-01 sshd[4120]: Accepted publickey for ubuntu from 10.24.1.8 port 55210\n")},
-			"/home":                    {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/home/ubuntu":             {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/home/ubuntu/.ssh":        {isDir: true, mode: "drwx------", modTime: now},
-			"/home/ubuntu/.ssh/authorized_keys": {mode: "-rw-------", modTime: now, content: []byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockProdAdminKeyForDemoMode admin@workstation\n")},
-			"/srv":                     {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/srv/app":                 {isDir: true, mode: "drwxr-xr-x", modTime: now},
-			"/srv/app/README.md":       {mode: "-rw-r--r--", modTime: now, content: []byte("# Production API Service\nRunning on 127.0.0.1:8080\n")},
-			"/srv/app/docker-compose.yml": {mode: "-rw-r--r--", modTime: now, content: []byte("services:\n  api:\n    image: ghcr.io/acme/api:2.4.1\n    ports:\n      - \"127.0.0.1:8080:8080\"\n  redis:\n    image: redis:7.4-alpine\n")},
+			"/var":                                  {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/var/log":                              {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/var/log/syslog":                       {mode: "-rw-r-----", modTime: now, content: []byte("Nov 29 09:30:01 prod-eu-01 systemd[1]: Started Zuno Telemetry.\nNov 29 09:35:12 prod-eu-01 sshd[4120]: Accepted publickey for ubuntu from 10.24.1.8 port 55210\n")},
+			"/home":                                 {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/home/ubuntu":                          {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/home/ubuntu/.ssh":                     {isDir: true, mode: "drwx------", modTime: now},
+			"/home/ubuntu/.ssh/authorized_keys":     {mode: "-rw-------", modTime: now, content: []byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockProdAdminKeyForDemoMode admin@workstation\n")},
+			"/srv":                                  {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/srv/app":                              {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/srv/app/README.md":                    {mode: "-rw-r--r--", modTime: now, content: []byte("# Production API Service\nRunning on 127.0.0.1:8080\n")},
+			"/srv/app/docker-compose.yml":           {mode: "-rw-r--r--", modTime: now, content: []byte("services:\n  api:\n    image: ghcr.io/acme/api:2.4.1\n    ports:\n      - \"127.0.0.1:8080:8080\"\n  redis:\n    image: redis:7.4-alpine\n")},
 		},
 		services: map[string]string{
-			"nginx.service":      "active",
-			"docker.service":     "active",
-			"postgresql.service": "active",
+			"nginx.service":        "active",
+			"docker.service":       "active",
+			"postgresql.service":   "active",
 			"redis-server.service": "active",
-			"ssh.service":        "active",
-			"fail2ban.service":   "active",
-			"certbot.timer":      "active",
+			"ssh.service":          "active",
+			"fail2ban.service":     "active",
+			"certbot.timer":        "active",
 		},
 		containers: map[string]demoContainer{
 			"c1a2b3c4": {ID: "c1a2b3c4", Name: "acme-api", Image: "ghcr.io/acme/api:2.4.1", Status: "Up 4 days (healthy)", Ports: "127.0.0.1:8080->8080/tcp"},
@@ -139,9 +139,9 @@ func (d *DemoSession) startLocalDemoWeb() {
 	}
 }
 
-func (d *DemoSession) ID() string            { return d.profile.ID }
+func (d *DemoSession) ID() string             { return d.profile.ID }
 func (d *DemoSession) Profile() PublicProfile { return d.profile.Redact(true) }
-func (d *DemoSession) IsDemo() bool          { return true }
+func (d *DemoSession) IsDemo() bool           { return true }
 
 func (d *DemoSession) Exec(_ context.Context, cmd string) (ExecResult, error) {
 	d.mu.Lock()
@@ -150,8 +150,11 @@ func (d *DemoSession) Exec(_ context.Context, cmd string) (ExecResult, error) {
 	trimmed := strings.TrimSpace(cmd)
 	var out string
 	switch {
-	case strings.HasPrefix(trimmed, "SERVEROS_OVERVIEW"):
-		out = "HOSTNAME=prod-eu-01.internal\nOS=Ubuntu 24.04.1 LTS\nKERNEL=6.8.0-45-generic\nUPTIME=up 18 days, 4 hours, 12 minutes\nLOAD=0.42 0.38 0.31\nMEM_TOTAL=16384\nMEM_USED=6140\nCPU_CORES=8\nIP=10.24.0.14\n"
+	case strings.HasPrefix(trimmed, "ZUNO_OVERVIEW"):
+		sec := time.Now().Unix() % 7
+		memUsed := 6120 + sec*18
+		load1 := 0.36 + float64(sec)*0.03
+		out = fmt.Sprintf("HOSTNAME=prod-eu-01.internal\nOS=Ubuntu 24.04.1 LTS\nKERNEL=6.8.0-45-generic\nUPTIME=up 18 days, 4 hours, 12 minutes\nLOAD=%.2f 0.38 0.31\nMEM_TOTAL=16384\nMEM_USED=%d\nCPU_CORES=8\nIP=10.24.0.14\nDISK_TOTAL=120G\nDISK_USED=48G\nDISK_PCT=40%%\n", load1, memUsed)
 	case strings.HasPrefix(trimmed, "systemctl list-units"):
 		var b strings.Builder
 		keys := make([]string, 0, len(d.services))
@@ -214,8 +217,8 @@ func (d *DemoSession) Exec(_ context.Context, cmd string) (ExecResult, error) {
 		}, "\n")
 	case strings.HasPrefix(trimmed, "crontab -l"):
 		out = strings.Join(d.cronLines, "\n") + "\n"
-	case strings.HasPrefix(trimmed, "SERVEROS_CRON_SET "):
-		raw := strings.TrimPrefix(trimmed, "SERVEROS_CRON_SET ")
+	case strings.HasPrefix(trimmed, "ZUNO_CRON_SET "):
+		raw := strings.TrimPrefix(trimmed, "ZUNO_CRON_SET ")
 		d.cronLines = strings.Split(strings.TrimSpace(raw), "\n")
 		out = "crontab updated"
 	case strings.HasPrefix(trimmed, "nginx -t"):
@@ -236,20 +239,20 @@ func (d *DemoSession) Exec(_ context.Context, cmd string) (ExecResult, error) {
 			"/dev/nvme1n1|ext4|500G|142G|358G|29%|/var/lib/docker",
 			"tmpfs|tmpfs|7.8G|12M|7.8G|1%|/run",
 		}, "\n")
-	case strings.HasPrefix(trimmed, "SERVEROS_SECURITY"):
+	case strings.HasPrefix(trimmed, "ZUNO_SECURITY"):
 		out = "===UFW===\nStatus: active\n" + strings.Join(d.ufwRules, "\n") +
 			"\n===FAIL2BAN===\nsshd: currently banned 3 (185.220.101.44, 45.155.205.91, 91.240.118.172)\n" +
 			"===LAST===\nubuntu   pts/0        10.24.1.8        Sun Nov 29 09:35   still logged in\nubuntu   pts/1        10.24.1.8        Sat Nov 28 18:10 - 21:44  (03:34)\n" +
 			"===FAILED===\ninvalid   ssh:notty    185.220.101.44   Sun Nov 29 09:12 - 09:12  (00:00)\n"
-	case strings.HasPrefix(trimmed, "SERVEROS_SSHKEYS_LIST"):
+	case strings.HasPrefix(trimmed, "ZUNO_SSHKEYS_LIST"):
 		out = strings.Join(d.authKeys, "\n")
-	case strings.HasPrefix(trimmed, "SERVEROS_PACKAGES_LIST"):
+	case strings.HasPrefix(trimmed, "ZUNO_PACKAGES_LIST"):
 		var b strings.Builder
 		for k, v := range d.packages {
 			fmt.Fprintf(&b, "%s|%s|installed\n", k, v)
 		}
 		out = b.String()
-	case strings.HasPrefix(trimmed, "SERVEROS_GIT_STATUS"):
+	case strings.HasPrefix(trimmed, "ZUNO_GIT_STATUS"):
 		out = fmt.Sprintf("BRANCH=%s\nCOMMIT=a84f91c feat: add zero-downtime reload\nREMOTE=origin git@github.com:acme/prod-api.git\nSTATUS=M  config/production.yaml\n", d.gitBranch)
 	case strings.HasPrefix(trimmed, "git "):
 		out = "git command executed in /srv/app (demo)\n"
@@ -291,7 +294,7 @@ func (s *DemoSession) StartPTY(cols, rows int) (PTYSession, error) {
 		cwd:     "/home/ubuntu",
 		outCh:   make(chan []byte, 64),
 	}
-	p.outCh <- []byte("\r\n\x1b[1;34mWelcome to Kali ServerOS Demo Shell\x1b[0m (Ubuntu 24.04.1 LTS - prod-eu-01.internal)\r\nType 'help' for built-in commands.\r\n\x1b[1;34m┌──(\x1b[1;31mubuntu㉿prod-eu-01\x1b[1;34m)-[\x1b[1;37m~\x1b[1;34m]\r\n└─\x1b[1;31m$\x1b[0m ")
+	p.outCh <- []byte("\r\n\x1b[1;34mWelcome to Zuno Demo Shell\x1b[0m (Ubuntu 24.04.1 LTS - prod-eu-01.internal)\r\nType 'help' for built-in commands.\r\n\x1b[1;34m┌──(\x1b[1;31mubuntu㉿prod-eu-01\x1b[1;34m)-[\x1b[1;37m~\x1b[1;34m]\r\n└─\x1b[1;31m$\x1b[0m ")
 	return p, nil
 }
 

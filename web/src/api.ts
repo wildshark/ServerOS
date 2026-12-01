@@ -42,10 +42,13 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  health: () => request<{ status: string; version: string }>('/api/health'),
   mcpInfo: () => request<MCPInfo>('/api/mcp/info'),
   listServers: () => request<ServerProfile[]>('/api/servers'),
   saveServer: (payload: Record<string, unknown>) =>
     request<ServerProfile>('/api/servers', { method: 'POST', body: JSON.stringify(payload) }),
+  updateServer: (id: string, payload: Record<string, unknown>) =>
+    request<ServerProfile>(`/api/servers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteServer: (id: string) =>
     request<{ deleted: boolean }>(`/api/servers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   connectServer: (id: string) =>

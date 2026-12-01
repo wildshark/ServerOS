@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// AuthType defines how ServerOS authenticates over SSH.
+// AuthType defines how Zuno authenticates over SSH.
 type AuthType string
 
 const (

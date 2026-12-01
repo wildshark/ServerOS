@@ -4,6 +4,9 @@ import { api } from './api';
 import { APPS, APP_MAP } from './components/AppRegistry';
 import { DesktopWindow } from './components/DesktopWindow';
 import { KaliApplicationsMenu, KaliDragonLogo } from './components/KaliMenu';
+import { HelpModal } from './components/HelpModal';
+import { ClipboardContextMenu, type ClipboardMenuState } from './components/ClipboardMenu';
+import { SplitDividers, detectSnapZone, getSnapRect } from './components/SplitLayout';
 import { ServerModal } from './components/ServerModal';
 import {
   DEFAULT_TASKBAR,
@@ -21,11 +24,23 @@ import { BrowserApp, DiskApp, PortsApp } from './apps/NetworkBrowserDiskApps';
 import { GitApp, PackagesApp, SSHKeysApp, SecurityApp } from './apps/SecurityKeysPackagesGitApps';
 import { MCPApp } from './apps/MCPApp';
 import { S3App } from './apps/S3App';
-import type { AppId, OSWindow, ServerOverview, ServerProfile } from './types';
+import { AllServersApp } from './apps/AllServersApp';
+import type { AppId, HelpTopic, OSWindow, ServerOverview, ServerProfile, SplitZone } from './types';
+
+interface SavedSession {
+  windows: OSWindow[];
+  workspace: number;
+  nextZ: number;
+  focusedId: string | null;
+  activeId: string | null;
+}
+
+const SESSION_KEY = 'zuno_session_v1';
+const PERSIST_KEY = 'zuno_persist_session_v1';
 
 type IconPosMap = Record<string, { x: number; y: number }>;
 
-const DEFAULT_DESKTOP_SHORTCUTS: AppId[] = ['terminal', 'files', 'services', 'docker', 'browser', 's3', 'mcp'];
+const DEFAULT_DESKTOP_SHORTCUTS: AppId[] = ['servers', 'terminal', 'files', 'services', 'docker', 'browser', 's3', 'mcp'];
 
 function getDefaultIconPositions(): IconPosMap {
   const map: IconPosMap = {};
@@ -47,31 +62,43 @@ function loadJSON<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
+  const [persistSession, setPersistSession] = useState<boolean>(() =>
+    loadJSON<boolean>(PERSIST_KEY, true)
+  );
+  const initialSession = useMemo<SavedSession | null>(() => {
+    if (!loadJSON<boolean>(PERSIST_KEY, true)) return null;
+    return loadJSON<SavedSession | null>(SESSION_KEY, null);
+  }, []);
+
   const [servers, setServers] = useState<ServerProfile[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(initialSession?.activeId ?? null);
   const [overview, setOverview] = useState<ServerOverview | null>(null);
-  const [windows, setWindows] = useState<OSWindow[]>([]);
-  const [workspace, setWorkspace] = useState<number>(1);
-  const [nextZ, setNextZ] = useState(10);
-  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [windows, setWindows] = useState<OSWindow[]>(initialSession?.windows ?? []);
+  const [workspace, setWorkspace] = useState<number>(initialSession?.workspace ?? 1);
+  const [nextZ, setNextZ] = useState(initialSession?.nextZ ?? 10);
+  const [focusedId, setFocusedId] = useState<string | null>(initialSession?.focusedId ?? null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [kaliMenuOpen, setKaliMenuOpen] = useState(false);
+  const [helpTopic, setHelpTopic] = useState<HelpTopic | null>(null);
+  const [snapPreview, setSnapPreview] = useState<SplitZone | null>(null);
+  const [clipMenu, setClipMenu] = useState<ClipboardMenuState | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [spotlightQuery, setSpotlightQuery] = useState('');
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
   const [wallpaper, setWallpaper] = useState<WallpaperConfig>(() =>
-    loadJSON('serveros_wallpaper_v1', DEFAULT_WALLPAPER)
+    loadJSON('zuno_wallpaper_v1', DEFAULT_WALLPAPER)
   );
   const [taskbar, setTaskbar] = useState<TaskbarConfig>(() =>
-    loadJSON('serveros_taskbar_v1', DEFAULT_TASKBAR)
+    loadJSON('zuno_taskbar_v1', DEFAULT_TASKBAR)
   );
   const [dockHovered, setDockHovered] = useState(false);
   const [iconPositions, setIconPositions] = useState<IconPosMap>(() => ({
     ...getDefaultIconPositions(),
-    ...loadJSON<IconPosMap>('serveros_icon_positions_v1', {}),
+    ...loadJSON<IconPosMap>('zuno_icon_positions_v1', {}),
   }));
   const [desktopShortcuts, setDesktopShortcuts] = useState<AppId[]>(() =>
-    loadJSON<AppId[]>('serveros_desktop_shortcuts_v1', DEFAULT_DESKTOP_SHORTCUTS)
+    loadJSON<AppId[]>('zuno_desktop_shortcuts_v1', DEFAULT_DESKTOP_SHORTCUTS)
   );
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const [dockCtxMenu, setDockCtxMenu] = useState<{ appId: AppId; x: number; y: number } | null>(null);
@@ -90,7 +117,7 @@ export default function App() {
   const updateWallpaper = (next: WallpaperConfig) => {
     setWallpaper(next);
     try {
-      localStorage.setItem('serveros_wallpaper_v1', JSON.stringify(next));
+      localStorage.setItem('zuno_wallpaper_v1', JSON.stringify(next));
     } catch {
       // ignore storage quota errors
     }
@@ -99,7 +126,7 @@ export default function App() {
   const updateTaskbar = (next: TaskbarConfig) => {
     setTaskbar(next);
     try {
-      localStorage.setItem('serveros_taskbar_v1', JSON.stringify(next));
+      localStorage.setItem('zuno_taskbar_v1', JSON.stringify(next));
     } catch {
       // ignore storage quota errors
     }
@@ -108,14 +135,14 @@ export default function App() {
   const resetIconPositions = () => {
     const defaults = getDefaultIconPositions();
     setIconPositions(defaults);
-    localStorage.setItem('serveros_icon_positions_v1', JSON.stringify(defaults));
+    localStorage.setItem('zuno_icon_positions_v1', JSON.stringify(defaults));
   };
 
   const addDesktopShortcut = (appId: AppId, dropPos?: { x: number; y: number }) => {
     setDesktopShortcuts((prev) => {
       if (prev.includes(appId)) return prev;
       const next = [...prev, appId];
-      localStorage.setItem('serveros_desktop_shortcuts_v1', JSON.stringify(next));
+      localStorage.setItem('zuno_desktop_shortcuts_v1', JSON.stringify(next));
       return next;
     });
     if (dropPos) {
@@ -125,7 +152,7 @@ export default function App() {
       };
       setIconPositions((prev) => {
         const next = { ...prev, [appId]: snapped };
-        localStorage.setItem('serveros_icon_positions_v1', JSON.stringify(next));
+        localStorage.setItem('zuno_icon_positions_v1', JSON.stringify(next));
         return next;
       });
     }
@@ -134,7 +161,7 @@ export default function App() {
   const removeDesktopShortcut = (appId: AppId) => {
     setDesktopShortcuts((prev) => {
       const next = prev.filter((id) => id !== appId);
-      localStorage.setItem('serveros_desktop_shortcuts_v1', JSON.stringify(next));
+      localStorage.setItem('zuno_desktop_shortcuts_v1', JSON.stringify(next));
       return next;
     });
   };
@@ -142,8 +169,9 @@ export default function App() {
   const refreshServers = async (autoConnectFirst = false) => {
     const list = await api.listServers();
     setServers(list || []);
-    if (autoConnectFirst && list.length > 0 && !activeId) {
-      const target = list.find((s) => s.connected) || list[0];
+    if (autoConnectFirst && list.length > 0) {
+      const preferred = activeId ? list.find((s) => s.id === activeId) : null;
+      const target = preferred || list.find((s) => s.connected) || list[0];
       if (!target.connected) {
         try {
           const connected = await api.connectServer(target.id);
@@ -167,15 +195,36 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!persistSession) return;
+    try {
+      const payload: SavedSession = { windows, workspace, nextZ, focusedId, activeId };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [persistSession, windows, workspace, nextZ, focusedId, activeId]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2000);
+  };
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSpotlightOpen((v) => !v);
         setSpotlightQuery('');
       }
+      if (e.altKey && ['1', '2', '3', '4'].includes(e.key)) {
+        e.preventDefault();
+        setWorkspace(Number(e.key));
+      }
       if (e.key === 'Escape') {
         setSpotlightOpen(false);
         setKaliMenuOpen(false);
+        setHelpTopic(null);
+        setClipMenu(null);
         setCtxMenu(null);
         setDockCtxMenu(null);
         setIconCtxMenu(null);
@@ -254,6 +303,16 @@ export default function App() {
   };
 
   const renderApp = (win: OSWindow) => {
+    if (win.appId === 'servers') {
+      return (
+        <AllServersApp
+          servers={servers}
+          activeId={activeId}
+          onSelectServer={(id) => void switchServer(id)}
+          onServersChanged={() => refreshServers(false)}
+        />
+      );
+    }
     if (win.appId === 's3') {
       return <S3App />;
     }
@@ -330,10 +389,30 @@ export default function App() {
         setCtxMenu(null);
         setDockCtxMenu(null);
         setIconCtxMenu(null);
+        setClipMenu(null);
       }}
       onContextMenu={(e) => {
-        if ((e.target as HTMLElement).closest('button, input, textarea, select')) return;
+        const target = e.target as HTMLElement;
+        const inputEl = target.closest('input, textarea') as HTMLInputElement | HTMLTextAreaElement | null;
+        const selectedText = window.getSelection()?.toString() ?? '';
+        if (inputEl || selectedText) {
+          e.preventDefault();
+          e.stopPropagation();
+          setCtxMenu(null);
+          setDockCtxMenu(null);
+          setIconCtxMenu(null);
+          setClipMenu({
+            x: Math.min(e.clientX, window.innerWidth - 200),
+            y: Math.min(e.clientY, window.innerHeight - 160),
+            selectedText,
+            targetEl: inputEl,
+            isEditable: Boolean(inputEl && !inputEl.readOnly && !inputEl.disabled),
+          });
+          return;
+        }
+        if (target.closest('button, select')) return;
         e.preventDefault();
+        setClipMenu(null);
         setCtxMenu({ x: Math.min(e.clientX, window.innerWidth - 210), y: Math.min(e.clientY, window.innerHeight - 130) });
       }}
     >
@@ -474,13 +553,13 @@ export default function App() {
       <main
         className="relative w-full h-full z-10"
         onDragOver={(e) => {
-          if (e.dataTransfer.types.includes('application/x-serveros-app')) {
+          if (e.dataTransfer.types.includes('application/x-zuno-app')) {
             e.preventDefault();
             e.dataTransfer.dropEffect = 'copy';
           }
         }}
         onDrop={(e) => {
-          const appId = e.dataTransfer.getData('application/x-serveros-app') as AppId;
+          const appId = e.dataTransfer.getData('application/x-zuno-app') as AppId;
           if (appId && APP_MAP[appId]) {
             e.preventDefault();
             addDesktopShortcut(appId, { x: e.clientX - 48, y: e.clientY - 40 });
@@ -548,7 +627,7 @@ export default function App() {
                       y: Math.round(cur.y / 16) * 16,
                     };
                     const next = { ...prev, [app.id]: snapped };
-                    localStorage.setItem('serveros_icon_positions_v1', JSON.stringify(next));
+                    localStorage.setItem('zuno_icon_positions_v1', JSON.stringify(next));
                     return next;
                   });
                 } else {
@@ -595,24 +674,65 @@ export default function App() {
         )}
       </main>
 
-      {/* Open OS Windows in Current Workspace */}
-      {workspaceWindows.map((win) => (
+      {/* Snap Preview Overlay when dragging window to edge/corner */}
+      {snapPreview && (
+        <div
+          style={(() => {
+            const r = getSnapRect(snapPreview, taskbar);
+            return { left: r.x, top: r.y, width: r.width, height: r.height };
+          })()}
+          className="fixed z-30 rounded-xl border-2 border-[#367bf0] bg-[#367bf0]/15 backdrop-blur-sm pointer-events-none transition-all duration-100"
+        />
+      )}
+
+      {/* Open OS Windows across all Virtual Desktops (kept mounted so background sessions stay alive) */}
+      {windows.map((win) => (
         <DesktopWindow
           key={win.id}
           win={win}
           focused={focusedId === win.id}
+          hidden={win.workspace !== workspace}
           taskbar={taskbar}
           onFocus={() => focusWin(win.id)}
           onClose={() => setWindows((prev) => prev.filter((w) => w.id !== win.id))}
           onMinimize={() => setWindows((prev) => prev.map((w) => (w.id === win.id ? { ...w, minimized: true } : w)))}
           onToggleMax={() =>
-            setWindows((prev) => prev.map((w) => (w.id === win.id ? { ...w, maximized: !w.maximized } : w)))
+            setWindows((prev) =>
+              prev.map((w) => (w.id === win.id ? { ...w, maximized: !w.maximized, splitZone: null } : w))
+            )
           }
-          onMove={(x, y) => setWindows((prev) => prev.map((w) => (w.id === win.id ? { ...w, x, y } : w)))}
+          onMove={(x, y, clientX, clientY) => {
+            setSnapPreview(detectSnapZone(clientX, clientY));
+            setWindows((prev) =>
+              prev.map((w) => (w.id === win.id ? { ...w, x, y, splitZone: null } : w))
+            );
+          }}
+          onDragEnd={(clientX, clientY) => {
+            const zone = detectSnapZone(clientX, clientY);
+            setSnapPreview(null);
+            if (zone) {
+              const rect = getSnapRect(zone, taskbar);
+              setWindows((prev) =>
+                prev.map((w) =>
+                  w.id === win.id
+                    ? { ...w, x: rect.x, y: rect.y, width: rect.width, height: rect.height, splitZone: zone }
+                    : w
+                )
+              );
+            }
+          }}
+          onResize={(x, y, width, height) =>
+            setWindows((prev) =>
+              prev.map((w) => (w.id === win.id ? { ...w, x, y, width, height } : w))
+            )
+          }
         >
           {renderApp(win)}
         </DesktopWindow>
       ))}
+
+      {/* Interactive Split-Window Dividers */}
+      <SplitDividers windows={windows} workspace={workspace} onUpdateWindows={setWindows} />
 
       {/* Auto-Hide Edge Trigger */}
       {taskbar.autoHide && !dockHovered && (
@@ -662,7 +782,7 @@ export default function App() {
               key={app.id}
               draggable
               onDragStart={(e) => {
-                e.dataTransfer.setData('application/x-serveros-app', app.id);
+                e.dataTransfer.setData('application/x-zuno-app', app.id);
                 e.dataTransfer.effectAllowed = 'copy';
               }}
               onContextMenu={(e) => {
@@ -836,8 +956,53 @@ export default function App() {
       {kaliMenuOpen && (
         <KaliApplicationsMenu
           onLaunch={(id) => openApp(id)}
+          onOpenHelp={(topic) => setHelpTopic(topic)}
           onClose={() => setKaliMenuOpen(false)}
         />
+      )}
+
+      {helpTopic && (
+        <HelpModal
+          topic={helpTopic}
+          persistSession={persistSession}
+          onTogglePersistSession={(next) => {
+            setPersistSession(next);
+            try {
+              localStorage.setItem(PERSIST_KEY, JSON.stringify(next));
+              if (!next) localStorage.removeItem(SESSION_KEY);
+            } catch {
+              // ignore storage errors
+            }
+          }}
+          onClearSession={() => {
+            setWindows([]);
+            setWorkspace(1);
+            setFocusedId(null);
+            try {
+              localStorage.removeItem(SESSION_KEY);
+            } catch {
+              // ignore
+            }
+            showToast('Saved session cleared');
+          }}
+          onOpenAppearance={() => setWallpaperOpen(true)}
+          onChangeTopic={(topic) => setHelpTopic(topic)}
+          onClose={() => setHelpTopic(null)}
+        />
+      )}
+
+      {clipMenu && (
+        <ClipboardContextMenu
+          state={clipMenu}
+          onNotify={showToast}
+          onClose={() => setClipMenu(null)}
+        />
+      )}
+
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-[70] px-3 py-2 rounded-lg bg-[#0b111e]/95 border border-[#367bf0]/50 text-xs text-slate-100 shadow-xl pointer-events-none">
+          {toast}
+        </div>
       )}
 
       {wallpaperOpen && (
@@ -867,7 +1032,7 @@ export default function App() {
                 autoFocus
                 value={spotlightQuery}
                 onChange={(e) => setSpotlightQuery(e.target.value)}
-                placeholder="Launch Kali ServerOS app..."
+                placeholder="Launch Zuno app..."
                 className="flex-1 bg-transparent text-sm text-slate-100 focus:outline-none"
               />
             </div>

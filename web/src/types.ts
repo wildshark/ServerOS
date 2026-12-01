@@ -23,6 +23,9 @@ export interface ServerOverview {
   memUsed: string;
   cpuCores: string;
   ip: string;
+  diskTotal?: string;
+  diskUsed?: string;
+  diskPct?: string;
 }
 
 export interface FileEntry {
@@ -94,6 +97,7 @@ export interface GitStatus {
 }
 
 export type AppId =
+  | 'servers'
   | 'terminal'
   | 'files'
   | 'services'
@@ -141,6 +145,10 @@ export interface MCPInfo {
   opencodeCli: { configPath: string; command: string; snippet: Record<string, unknown> };
 }
 
+export type SplitZone = 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+export type HelpTopic = 'about' | 'shortcuts' | 'update' | 'settings';
+
 export interface OSWindow {
   id: string;
   appId: AppId;
@@ -153,5 +161,6 @@ export interface OSWindow {
   zIndex: number;
   minimized: boolean;
   maximized: boolean;
+  splitZone?: SplitZone | null;
   props?: Record<string, string>;
 }

@@ -18,7 +18,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
-	"serveros/internal/security"
+	"zuno/internal/security"
 )
 
 // HostKeyUntrustedError is returned when a server's SSH host key is not yet trusted.
@@ -129,9 +129,9 @@ func buildHostKeyCallback(trustedFP string) ssh.HostKeyCallback {
 	}
 }
 
-func (s *SSHSession) ID() string            { return s.profile.ID }
+func (s *SSHSession) ID() string             { return s.profile.ID }
 func (s *SSHSession) Profile() PublicProfile { return s.profile.Redact(true) }
-func (s *SSHSession) IsDemo() bool          { return false }
+func (s *SSHSession) IsDemo() bool           { return false }
 
 func (s *SSHSession) Exec(ctx context.Context, cmd string) (ExecResult, error) {
 	start := time.Now()

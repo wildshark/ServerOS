@@ -15,14 +15,14 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"serveros/internal/mcp"
-	"serveros/internal/modules"
-	"serveros/internal/s3store"
-	"serveros/internal/security"
-	"serveros/internal/sshcore"
+	"zuno/internal/mcp"
+	"zuno/internal/modules"
+	"zuno/internal/s3store"
+	"zuno/internal/security"
+	"zuno/internal/sshcore"
 )
 
-// Server exposes the REST + WebSocket API for ServerOS.
+// Server exposes the REST + WebSocket API for Zuno.
 type Server struct {
 	manager        *sshcore.Manager
 	s3             *s3store.Store
@@ -74,13 +74,13 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": "1.1.0"})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": "2.0.0"})
 }
 
 func (s *Server) handleMCPInfo(w http.ResponseWriter, _ *http.Request) {
 	exe, err := os.Executable()
 	if err != nil {
-		exe = "serveros"
+		exe = "zuno"
 	}
 	exe = filepath.Clean(exe)
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -91,7 +91,7 @@ func (s *Server) handleMCPInfo(w http.ResponseWriter, _ *http.Request) {
 			"command":    "gemini",
 			"snippet": map[string]any{
 				"mcpServers": map[string]any{
-					"serveros": map[string]any{
+					"zuno": map[string]any{
 						"command": exe,
 						"args":    []string{"mcp"},
 					},
@@ -103,7 +103,7 @@ func (s *Server) handleMCPInfo(w http.ResponseWriter, _ *http.Request) {
 			"command":    "opencode",
 			"snippet": map[string]any{
 				"mcp": map[string]any{
-					"serveros": map[string]any{
+					"zuno": map[string]any{
 						"type":    "local",
 						"command": []string{exe, "mcp"},
 						"enabled": true,
@@ -154,15 +154,36 @@ func (s *Server) handleServerSubroutes(w http.ResponseWriter, r *http.Request) {
 
 	switch sub {
 	case "":
-		if r.Method == http.MethodDelete {
+		switch r.Method {
+		case http.MethodPut:
+			var req sshcore.ServerProfile
+			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+				writeErr(w, http.StatusBadRequest, "invalid JSON body")
+				return
+			}
+			req.ID = id
+			if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.Host) == "" || strings.TrimSpace(req.Username) == "" {
+				writeErr(w, http.StatusBadRequest, "name, host, and username are required")
+				return
+			}
+			prof, err := s.manager.SaveProfile(req)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, prof)
+			return
+		case http.MethodDelete:
 			if err := s.manager.DeleteProfile(id); err != nil {
 				writeErr(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 			return
+		default:
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
 		}
-		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 	case "connect":
 		if r.Method != http.MethodPost {
 			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")

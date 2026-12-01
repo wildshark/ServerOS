@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"net/http"
 
-	"serveros/internal/api"
-	"serveros/internal/config"
-	"serveros/internal/s3store"
-	"serveros/internal/security"
-	"serveros/internal/sshcore"
-	"serveros/internal/ui"
+	"zuno/internal/api"
+	"zuno/internal/config"
+	"zuno/internal/s3store"
+	"zuno/internal/security"
+	"zuno/internal/sshcore"
+	"zuno/internal/ui"
 )
 
-// Runtime holds initialized core services for ServerOS.
+// Runtime holds initialized core services for Zuno.
 type Runtime struct {
 	Config  config.Config
 	Manager *sshcore.Manager

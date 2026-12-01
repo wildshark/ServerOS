@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"serveros/internal/security"
+	"zuno/internal/security"
 )
 
 // ProfileStore persists ServerProfiles encrypted at rest via security.Vault.

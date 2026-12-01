@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"serveros/internal/security"
+	"zuno/internal/security"
 )
 
 // S3Profile stores connection settings and encrypted credentials for an S3-compatible bucket.
@@ -117,7 +117,7 @@ func NewStore(dataDir string, vault *security.Vault, enableDemo bool) (*Store, e
 				Provider:     "demo",
 				Endpoint:     "https://s3.demo.internal",
 				Region:       "eu-central-1",
-				Bucket:       "serveros-prod-backups",
+				Bucket:       "zuno-prod-backups",
 				AccessKeyID:  "AKIA_DEMO_READWRITE",
 				UsePathStyle: true,
 				CreatedAt:    now,

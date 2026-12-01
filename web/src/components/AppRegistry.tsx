@@ -16,6 +16,7 @@ import {
   GitBranch,
   Bot,
   Database,
+  ServerCog,
 } from 'lucide-react';
 import type { AppId } from '../types';
 
@@ -30,6 +31,7 @@ export interface AppMeta {
 }
 
 export const APPS: AppMeta[] = [
+  { id: 'servers', title: 'All Servers', shortTitle: 'Servers', description: 'Live server cards, CPU/RAM/Disk & SSH config', color: 'text-[#6ea8fe]', icon: ServerCog, defaultSize: { w: 920, h: 560 } },
   { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', description: 'Interactive SSH PTY shell', color: 'text-emerald-400', icon: Terminal, defaultSize: { w: 760, h: 460 } },
   { id: 'files', title: 'Files (SFTP)', shortTitle: 'Files', description: 'Browse & edit remote files', color: 'text-amber-400', icon: FolderOpen, defaultSize: { w: 820, h: 500 } },
   { id: 'services', title: 'Services', shortTitle: 'Services', description: 'Systemd unit control', color: 'text-sky-400', icon: Cog, defaultSize: { w: 680, h: 460 } },

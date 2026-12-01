@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"serveros/internal/s3store"
-	"serveros/internal/security"
-	"serveros/internal/sshcore"
+	"zuno/internal/s3store"
+	"zuno/internal/security"
+	"zuno/internal/sshcore"
 )
 
 func setupTestAPI(t *testing.T) http.Handler {

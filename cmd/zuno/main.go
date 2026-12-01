@@ -12,9 +12,9 @@ import (
 	"syscall"
 	"time"
 
-	"serveros/internal/app"
-	"serveros/internal/config"
-	"serveros/internal/mcp"
+	"zuno/internal/app"
+	"zuno/internal/config"
+	"zuno/internal/mcp"
 )
 
 func main() {
@@ -46,7 +46,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("ServerOS Desktop listening on http://%s", cfg.Addr)
+		log.Printf("Zuno Desktop listening on http://%s", cfg.Addr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("http server error: %v", err)
 		}
@@ -65,7 +65,7 @@ func main() {
 func printCLIConfig() {
 	exe, err := os.Executable()
 	if err != nil {
-		exe = "serveros"
+		exe = "zuno"
 	}
 	exe = filepath.Clean(exe)
 
@@ -74,7 +74,7 @@ func printCLIConfig() {
 			"file": "~/.gemini/settings.json",
 			"config": map[string]any{
 				"mcpServers": map[string]any{
-					"serveros": map[string]any{
+					"zuno": map[string]any{
 						"command": exe,
 						"args":    []string{"mcp"},
 					},
@@ -85,7 +85,7 @@ func printCLIConfig() {
 			"file": "~/.config/opencode/opencode.json",
 			"config": map[string]any{
 				"mcp": map[string]any{
-					"serveros": map[string]any{
+					"zuno": map[string]any{
 						"type":    "local",
 						"command": []string{exe, "mcp"},
 						"enabled": true,

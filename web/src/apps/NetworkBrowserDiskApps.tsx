@@ -115,7 +115,7 @@ export function BrowserApp({ serverId, initialUrl }: { serverId: string; initial
         </button>
       </div>
       <iframe
-        title="ServerOS Tunneled Browser"
+        title="Zuno Tunneled Browser"
         src={proxySrc}
         sandbox="allow-scripts allow-forms"
         className="flex-1 w-full bg-slate-950 border-0"

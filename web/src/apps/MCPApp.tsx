@@ -82,7 +82,7 @@ export function MCPApp({ onOpenTerminal }: { onOpenTerminal: () => void }) {
                 <code className="px-1.5 py-0.5 rounded bg-slate-900 text-[#6ea8fe] font-mono">
                   {tab === 'gemini' ? info.geminiCli.configPath : info.opencodeCli.configPath}
                 </code>{' '}
-                or run <code className="font-mono text-emerald-400">serveros cli-config</code>.
+                or run <code className="font-mono text-emerald-400">zuno cli-config</code>.
               </div>
             </div>
 
@@ -106,13 +106,13 @@ export function MCPApp({ onOpenTerminal }: { onOpenTerminal: () => void }) {
               <div className="text-slate-300 font-sans font-medium text-xs">Quick CLI Usage</div>
               {tab === 'gemini' ? (
                 <>
-                  <div className="text-slate-400"># Install & launch Gemini CLI with ServerOS MCP</div>
+                  <div className="text-slate-400"># Install & launch Gemini CLI with Zuno MCP</div>
                   <div className="text-emerald-400">npm install -g @google/gemini-cli</div>
                   <div className="text-[#00d4ff]">gemini</div>
                 </>
               ) : (
                 <>
-                  <div className="text-slate-400"># Install & launch OpenCode CLI with ServerOS MCP</div>
+                  <div className="text-slate-400"># Install & launch OpenCode CLI with Zuno MCP</div>
                   <div className="text-emerald-400">npm install -g opencode-ai</div>
                   <div className="text-[#00d4ff]">opencode</div>
                 </>

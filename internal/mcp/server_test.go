@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"serveros/internal/security"
-	"serveros/internal/sshcore"
+	"zuno/internal/security"
+	"zuno/internal/sshcore"
 )
 
 func TestMCPStdioServer(t *testing.T) {

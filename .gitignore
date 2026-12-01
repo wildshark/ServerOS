@@ -1,6 +1,7 @@
 # Environment & secrets
 .env
 *.local
+.zuno/
 .serveros/
 
 # Build artifacts

@@ -7,28 +7,31 @@ import (
 	"path"
 	"strings"
 
-	"serveros/internal/security"
-	"serveros/internal/sshcore"
+	"zuno/internal/security"
+	"zuno/internal/sshcore"
 )
 
 // ServerOverview summarizes host telemetry over plain SSH.
 type ServerOverview struct {
-	Hostname string `json:"hostname"`
-	OS       string `json:"os"`
-	Kernel   string `json:"kernel"`
-	Uptime   string `json:"uptime"`
-	Load     string `json:"load"`
-	MemTotal string `json:"memTotal"`
-	MemUsed  string `json:"memUsed"`
-	CPUCores string `json:"cpuCores"`
-	IP       string `json:"ip"`
+	Hostname  string `json:"hostname"`
+	OS        string `json:"os"`
+	Kernel    string `json:"kernel"`
+	Uptime    string `json:"uptime"`
+	Load      string `json:"load"`
+	MemTotal  string `json:"memTotal"`
+	MemUsed   string `json:"memUsed"`
+	CPUCores  string `json:"cpuCores"`
+	IP        string `json:"ip"`
+	DiskTotal string `json:"diskTotal"`
+	DiskUsed  string `json:"diskUsed"`
+	DiskPct   string `json:"diskPct"`
 }
 
 // GetOverview fetches basic host telemetry in a single SSH exec call.
 func GetOverview(ctx context.Context, s sshcore.Session) (ServerOverview, error) {
-	cmd := `SERVEROS_OVERVIEW=1; echo "HOSTNAME=$(hostname -f 2>/dev/null || hostname)"; echo "OS=$(grep -m1 '^PRETTY_NAME=' /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '"')"; echo "KERNEL=$(uname -r)"; echo "UPTIME=$(uptime -p 2>/dev/null || uptime)"; echo "LOAD=$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null)"; echo "MEM_TOTAL=$(free -m 2>/dev/null | awk '/Mem:/{print $2}')"; echo "MEM_USED=$(free -m 2>/dev/null | awk '/Mem:/{print $3}')"; echo "CPU_CORES=$(nproc 2>/dev/null)"; echo "IP=$(hostname -I 2>/dev/null | awk '{print $1}')"`
+	cmd := `ZUNO_OVERVIEW=1; echo "HOSTNAME=$(hostname -f 2>/dev/null || hostname)"; echo "OS=$(grep -m1 '^PRETTY_NAME=' /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '"')"; echo "KERNEL=$(uname -r)"; echo "UPTIME=$(uptime -p 2>/dev/null || uptime)"; echo "LOAD=$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null)"; echo "MEM_TOTAL=$(free -m 2>/dev/null | awk '/Mem:/{print $2}')"; echo "MEM_USED=$(free -m 2>/dev/null | awk '/Mem:/{print $3}')"; echo "CPU_CORES=$(nproc 2>/dev/null)"; echo "IP=$(hostname -I 2>/dev/null | awk '{print $1}')"; df -h / 2>/dev/null | awk 'NR==2{printf "DISK_TOTAL=%s\nDISK_USED=%s\nDISK_PCT=%s\n", $2, $3, $5}'`
 	if s.IsDemo() {
-		cmd = "SERVEROS_OVERVIEW"
+		cmd = "ZUNO_OVERVIEW"
 	}
 	res, err := s.Exec(ctx, cmd)
 	if err != nil {
@@ -59,6 +62,12 @@ func GetOverview(ctx context.Context, s sshcore.Session) (ServerOverview, error)
 			ov.CPUCores = v
 		case "IP":
 			ov.IP = v
+		case "DISK_TOTAL":
+			ov.DiskTotal = v
+		case "DISK_USED":
+			ov.DiskUsed = v
+		case "DISK_PCT":
+			ov.DiskPct = v
 		}
 	}
 	return ov, nil
@@ -211,7 +220,7 @@ func SaveCron(ctx context.Context, s sshcore.Session, lines []string) error {
 	}
 	payload := strings.Join(clean, "\n") + "\n"
 	if s.IsDemo() {
-		_, err := s.Exec(ctx, "SERVEROS_CRON_SET "+payload)
+		_, err := s.Exec(ctx, "ZUNO_CRON_SET "+payload)
 		return err
 	}
 	_, err := s.Exec(ctx, fmt.Sprintf("printf '%%s' %s | crontab -", security.ShellQuote(payload)))
@@ -329,7 +338,7 @@ type SecuritySummary struct {
 func GetSecuritySummary(ctx context.Context, s sshcore.Session) (SecuritySummary, error) {
 	cmd := `echo "===UFW==="; ufw status 2>/dev/null || echo "ufw not installed"; echo "===FAIL2BAN==="; fail2ban-client status sshd 2>/dev/null || echo "fail2ban not active"; echo "===LAST==="; last -n 12 2>/dev/null; echo "===FAILED==="; lastb -n 12 2>/dev/null || true`
 	if s.IsDemo() {
-		cmd = "SERVEROS_SECURITY"
+		cmd = "ZUNO_SECURITY"
 	}
 	res, err := s.Exec(ctx, cmd)
 	if err != nil {
@@ -374,7 +383,7 @@ func GetSecuritySummary(ctx context.Context, s sshcore.Session) (SecuritySummary
 func ListSSHKeys(ctx context.Context, s sshcore.Session) ([]string, error) {
 	cmd := `cat ~/.ssh/authorized_keys 2>/dev/null || true`
 	if s.IsDemo() {
-		cmd = "SERVEROS_SSHKEYS_LIST"
+		cmd = "ZUNO_SSHKEYS_LIST"
 	}
 	res, err := s.Exec(ctx, cmd)
 	if err != nil {
@@ -444,7 +453,7 @@ type PackageInfo struct {
 func ListPackages(ctx context.Context, s sshcore.Session) ([]PackageInfo, error) {
 	cmd := `if command -v dpkg-query >/dev/null; then dpkg-query -W -f='${Package}|${Version}|installed\n' | head -n 120; elif command -v rpm >/dev/null; then rpm -qa --qf '%{NAME}|%{VERSION}-%{RELEASE}|installed\n' | head -n 120; elif command -v apk >/dev/null; then apk info -v | awk -F- '{print $1 "|" $0 "|installed"}'; fi`
 	if s.IsDemo() {
-		cmd = "SERVEROS_PACKAGES_LIST"
+		cmd = "ZUNO_PACKAGES_LIST"
 	}
 	res, err := s.Exec(ctx, cmd)
 	if err != nil {
@@ -485,7 +494,7 @@ func GetGitStatus(ctx context.Context, s sshcore.Session, repoPath string) (GitS
 	}
 	cmd := fmt.Sprintf(`cd %s && echo "BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" && echo "COMMIT=$(git log -1 --oneline 2>/dev/null)" && echo "REMOTE=$(git remote -v 2>/dev/null | head -n 1)" && git status --short 2>/dev/null | sed 's/^/STATUS=/'`, security.ShellQuote(clean))
 	if s.IsDemo() {
-		cmd = "SERVEROS_GIT_STATUS"
+		cmd = "ZUNO_GIT_STATUS"
 	}
 	res, err := s.Exec(ctx, cmd)
 	if err != nil {

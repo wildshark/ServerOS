@@ -1,21 +1,21 @@
-# ServerOS — A Desktop for Your Linux Servers
+# Zuno — A Desktop for Your Linux Servers
 
-**Version:** 1.8.0
+**Version:** 2.0.0
 
-## Introduction of ServerOS
-**ServerOS** is a complete, Kali-inspired desktop operating system environment for managing your Linux servers **exclusively over plain SSH** (`golang.org/x/crypto/ssh` + `sftp`).  
+## Introduction of Zuno
+**Zuno** is a complete, Kali-inspired desktop operating system environment for managing your Linux servers **exclusively over plain SSH** (`golang.org/x/crypto/ssh` + `sftp`).  
 **Nothing is installed on the target server** — no agents, no background daemons, no extra open ports.
 
-You can run ServerOS as a **standalone native Windows desktop application** (`serveros-desktop.exe` with zero external files or browser required), as a **local web server / MCP server** (`serveros.exe`), or inside **Docker / Docker Compose**.
+You can run Zuno as a **standalone native Windows desktop application** (`zuno-desktop.exe` with zero external files or browser required), as a **local web server / MCP server** (`zuno.exe`), or inside **Docker / Docker Compose**.
 
 ---
 
-## Why ServerOS
+## Why Zuno
 - **Zero Server Footprint:** Works on any standard Linux machine with OpenSSH enabled. No agent installation, no root-only sidecars, and no extra attack surface.
 - **One OS Instead of 12 Tools:** Replaces juggling separate SSH terminals, SFTP clients, `systemctl` cheatsheets, `journalctl` commands, `ss` lookups, SSH port-forwarding flags, and S3 consoles with one cohesive desktop.
 - **Safe Local-First Security:** SSH keys, passwords, and S3 credentials are encrypted at rest with **AES-256-GCM**, remote commands use strict allowlists and POSIX `ShellQuote`, host keys are verified via `known_hosts` or explicit SHA-256 fingerprint confirmation, and the built-in Browser tunnels strictly to loopback (`127.0.0.1` / `localhost`) over SSH.
-- **AI & Automation Ready:** Includes a built-in **MCP (Model Context Protocol)** stdio server (`serveros mcp`) with ready-to-use configs for **Gemini CLI** and **OpenCode CLI**.
-- **Run Anywhere:** Double-click a single self-contained Windows executable (`serveros-desktop.exe`), launch the web UI, or deploy via `docker compose up -d --build`.
+- **AI & Automation Ready:** Includes a built-in **MCP (Model Context Protocol)** stdio server (`zuno mcp`) with ready-to-use configs for **Gemini CLI** and **OpenCode CLI**.
+- **Run Anywhere:** Double-click a single self-contained Windows executable (`zuno-desktop.exe`), launch the web UI, or deploy via `docker compose up -d --build`.
 
 ---
 
@@ -37,7 +37,7 @@ You can run ServerOS as a **standalone native Windows desktop application** (`se
 13. **Packages** — Search installed packages across `dpkg`, `rpm`, and `apk`.
 14. **Git** — Inspect remote repository status, branch, commit, and run `fetch` / `pull`.
 15. **S3 Storage** — Browse, preview, edit, upload, and delete objects across AWS S3, MinIO, Cloudflare R2, DigitalOcean Spaces, and Demo S3 using AWS SigV4 + AES-256-GCM encrypted profiles.
-16. **MCP & AI CLIs** — Built-in `stdio` JSON-RPC 2.0 MCP server (`serveros mcp`) and config generator (`serveros cli-config`) for **Gemini CLI** and **OpenCode CLI**.
+16. **MCP & AI CLIs** — Built-in `stdio` JSON-RPC 2.0 MCP server (`zuno mcp`) and config generator (`zuno cli-config`) for **Gemini CLI** and **OpenCode CLI**.
 
 ### Kali Desktop OS Experience
 - **Kali Xfce-Style Panel & Whisker Menu:** Categorized **Applications** launcher, 4 virtual workspaces (`1 | 2 | 3 | 4`), active workspace window taskbar, and `Ctrl+K` Spotlight launcher.
@@ -57,17 +57,17 @@ You can run ServerOS as a **standalone native Windows desktop application** (`se
 2. Build the frontend, CLI/Web server, and standalone Windows Desktop app:
    ```bash
    npm --prefix web run build
-   go build -o serveros.exe ./cmd/serveros
-   go build -ldflags="-H windowsgui" -o serveros-desktop.exe ./cmd/serveros-desktop
+   go build -o zuno.exe ./cmd/zuno
+   go build -ldflags="-H windowsgui" -o zuno-desktop.exe ./cmd/zuno-desktop
    ```
 3. Run:
-   - **Standalone Windows Desktop App (no browser or extra files needed):** double-click `serveros-desktop.exe`
-   - **Web / MCP Server:** run `./serveros.exe` and open `http://127.0.0.1:8443`
+   - **Standalone Windows Desktop App (no browser or extra files needed):** double-click `zuno-desktop.exe`
+   - **Web / MCP Server:** run `./zuno.exe` and open `http://127.0.0.1:8443`
    - **Docker / Docker Compose:**
      ```bash
      docker compose up -d --build
      ```
-     Then open `http://localhost:8443` (data persists in the `serveros_data` volume).
+     Then open `http://localhost:8443` (data persists in the `zuno_data` volume).
 
 ## Architecture & Documentation
 - [architecture.md](architecture.md)

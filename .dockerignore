@@ -1,5 +1,6 @@
 .git/
 .env
+.zuno/
 .serveros/
 *.exe
 web/node_modules/

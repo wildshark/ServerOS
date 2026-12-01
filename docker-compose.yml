@@ -1,23 +1,23 @@
 services:
-  serveros:
+  zuno:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: serveros
+    container_name: zuno
     ports:
       - "8443:8443"
     environment:
-      SERVEROS_ADDR: "0.0.0.0:8443"
-      SERVEROS_DATA_DIR: "/data"
-      SERVEROS_ALLOWED_ORIGINS: "http://localhost:8443,http://127.0.0.1:8443"
-      SERVEROS_ENABLE_DEMO: "true"
+      ZUNO_ADDR: "0.0.0.0:8443"
+      ZUNO_DATA_DIR: "/data"
+      ZUNO_ALLOWED_ORIGINS: "http://localhost:8443,http://127.0.0.1:8443"
+      ZUNO_ENABLE_DEMO: "true"
       # Set a 32-byte hex/base64 master key in production or via .env:
-      # SERVEROS_MASTER_KEY: "${SERVEROS_MASTER_KEY:-}"
+      # ZUNO_MASTER_KEY: "${ZUNO_MASTER_KEY:-}"
     volumes:
-      - serveros_data:/data
+      - zuno_data:/data
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
 
 volumes:
-  serveros_data:
+  zuno_data:

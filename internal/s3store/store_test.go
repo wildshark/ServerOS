@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"serveros/internal/security"
+	"zuno/internal/security"
 )
 
 func TestS3StoreAndSigV4(t *testing.T) {

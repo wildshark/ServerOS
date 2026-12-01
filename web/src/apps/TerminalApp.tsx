@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
+import { readClipboardText, writeClipboardText } from '../components/ClipboardMenu';
 
 export function TerminalApp({ serverId }: { serverId: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -50,6 +51,25 @@ export function TerminalApp({ serverId }: { serverId: string }) {
       setStatus('closed');
       term.write('\r\n\x1b[33m[Session closed]\x1b[0m\r\n');
     };
+
+    term.attachCustomKeyEventHandler((ev) => {
+      if (ev.type !== 'keydown') return true;
+      const isCopy = (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'c' && (ev.shiftKey || term.hasSelection());
+      if (isCopy && term.hasSelection()) {
+        void writeClipboardText(term.getSelection());
+        return false;
+      }
+      const isPaste = (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'v' && ev.shiftKey;
+      if (isPaste) {
+        void readClipboardText().then((txt) => {
+          if (txt && ws.readyState === WebSocket.OPEN) {
+            ws.send(new TextEncoder().encode(txt));
+          }
+        });
+        return false;
+      }
+      return true;
+    });
 
     const disp = term.onData((data) => {
       if (ws.readyState === WebSocket.OPEN) {

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"serveros/internal/modules"
-	"serveros/internal/sshcore"
+	"zuno/internal/modules"
+	"zuno/internal/sshcore"
 )
 
 // Server implements a Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio.
@@ -51,7 +51,7 @@ type ToolDescriptor struct {
 	InputSchema map[string]any `json:"inputSchema"`
 }
 
-// Tools returns all MCP tools exposed by ServerOS.
+// Tools returns all MCP tools exposed by Zuno.
 func Tools() []ToolDescriptor {
 	strProp := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	return []ToolDescriptor{
@@ -164,7 +164,7 @@ func (s *Server) HandleRequest(req rpcRequest) rpcResponse {
 			Result: map[string]any{
 				"protocolVersion": "2024-11-05",
 				"capabilities":    map[string]any{"tools": map[string]any{}},
-				"serverInfo":      map[string]any{"name": "serveros-mcp", "version": "1.1.0"},
+				"serverInfo":      map[string]any{"name": "zuno-mcp", "version": "2.0.0"},
 			},
 		}
 	case "ping":

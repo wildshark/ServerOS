@@ -13,8 +13,8 @@ import (
 
 	"github.com/jchv/go-webview2"
 
-	"serveros/internal/app"
-	"serveros/internal/config"
+	"zuno/internal/app"
+	"zuno/internal/config"
 )
 
 func main() {
@@ -50,7 +50,7 @@ func main() {
 		AutoFocus: true,
 		DataPath:  dataPath,
 		WindowOptions: webview2.WindowOptions{
-			Title:  "ServerOS — Linux Server Desktop",
+			Title:  "Zuno — Linux Server Desktop",
 			Width:  1400,
 			Height: 880,
 			Center: true,

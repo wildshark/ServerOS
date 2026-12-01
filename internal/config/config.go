@@ -20,15 +20,15 @@ type Config struct {
 func Load() Config {
 	loadDotEnv(".env")
 
-	addr := getEnv("SERVEROS_ADDR", "127.0.0.1:8443")
-	defaultDataDir := ".serveros"
+	addr := getEnvFirst([]string{"ZUNO_ADDR", "SERVEROS_ADDR"}, "127.0.0.1:8443")
+	defaultDataDir := ".zuno"
 	if cfgDir, err := os.UserConfigDir(); err == nil && cfgDir != "" {
-		defaultDataDir = filepath.Join(cfgDir, "ServerOS")
+		defaultDataDir = filepath.Join(cfgDir, "Zuno")
 	}
-	dataDir := getEnv("SERVEROS_DATA_DIR", defaultDataDir)
-	masterKey := os.Getenv("SERVEROS_MASTER_KEY")
-	originsRaw := getEnv("SERVEROS_ALLOWED_ORIGINS", "http://127.0.0.1:8443,http://localhost:8443,http://localhost:5173,http://127.0.0.1:5173")
-	enableDemo := strings.EqualFold(getEnv("SERVEROS_ENABLE_DEMO", "true"), "true")
+	dataDir := getEnvFirst([]string{"ZUNO_DATA_DIR", "SERVEROS_DATA_DIR"}, defaultDataDir)
+	masterKey := getEnvFirst([]string{"ZUNO_MASTER_KEY", "SERVEROS_MASTER_KEY"}, "")
+	originsRaw := getEnvFirst([]string{"ZUNO_ALLOWED_ORIGINS", "SERVEROS_ALLOWED_ORIGINS"}, "http://127.0.0.1:8443,http://localhost:8443,http://localhost:5173,http://127.0.0.1:5173")
+	enableDemo := strings.EqualFold(getEnvFirst([]string{"ZUNO_ENABLE_DEMO", "SERVEROS_ENABLE_DEMO"}, "true"), "true")
 
 	var origins []string
 	for _, o := range strings.Split(originsRaw, ",") {
@@ -46,9 +46,11 @@ func Load() Config {
 	}
 }
 
-func getEnv(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
+func getEnvFirst(keys []string, fallback string) string {
+	for _, key := range keys {
+		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+			return v
+		}
 	}
 	return fallback
 }
