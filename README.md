@@ -21,9 +21,10 @@ You can run Zuno as a **standalone native Windows desktop application** (`zuno-d
 
 ## Features
 
-### 18 Integrated Desktop Apps
+### 19 Integrated Desktop Apps
 1. **Task Manager** — Live Linux process table (`ps`), CPU/RAM/Swap performance sparklines, POSIX signal controls (`TERM`/`KILL`/`HUP`/`STOP`/`CONT`), and open Zuno window manager.
-2. **VS Code** — Built-in Monaco Editor SFTP IDE with file tree, multi-tab editing, `Ctrl+S` save, integrated PTY terminal, and full HTTP/WebSocket `code-server` / `code serve-web` SSH tunnel mode.
+2. **ZunoCodeIDE** — Built-in Monaco Editor SFTP IDE with file tree, multi-tab editing, `Ctrl+S` save, integrated PTY terminal, Chromium-powered **VS Code Web (`vscode.dev` / `github.dev`)**, and full HTTP/WebSocket `code-server` / `code serve-web` SSH tunnel mode.
+3. **Notepad** — Lightweight multi-tab text editor with local auto-save, Find & Replace, Word Wrap, Import/Export, and SFTP Open/Save.
 2. **Terminal** — Full `xterm.js` (`xterm-256color`) interactive PTY shell over WebSocket.
 2. **Files (SFTP)** — Browse directories, inspect/edit files inline, create folders, and delete entries.
 3. **Services** — Inspect `systemd` units and run `start`, `stop`, `restart`, or `reload`.

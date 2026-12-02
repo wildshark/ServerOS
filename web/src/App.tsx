@@ -27,6 +27,7 @@ import { S3App } from './apps/S3App';
 import { AllServersApp } from './apps/AllServersApp';
 import { TaskManagerApp } from './apps/TaskManagerApp';
 import { VSCodeApp } from './apps/VSCodeApp';
+import { NotepadApp } from './apps/NotepadApp';
 import type { AppId, HelpTopic, OSWindow, ServerOverview, ServerProfile, SplitZone } from './types';
 
 interface SavedSession {
@@ -359,6 +360,12 @@ export default function App() {
     if (win.appId === 'browser') {
       return <BrowserApp serverId={activeServer?.connected ? activeServer.id : null} initialUrl={win.props?.url} />;
     }
+    if (win.appId === 'vscode') {
+      return <VSCodeApp serverId={activeServer?.connected ? activeServer.id : null} />;
+    }
+    if (win.appId === 'notepad') {
+      return <NotepadApp serverId={activeServer?.connected ? activeServer.id : null} />;
+    }
     if (win.appId === 'mcp') {
       return <MCPApp onOpenTerminal={() => openApp('terminal')} />;
     }
@@ -393,8 +400,6 @@ export default function App() {
         return <PackagesApp serverId={sid} />;
       case 'git':
         return <GitApp serverId={sid} />;
-      case 'vscode':
-        return <VSCodeApp serverId={sid} />;
     }
   };
 

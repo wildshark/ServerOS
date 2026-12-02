@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import {
   Activity,
   Code2,
+  FileText,
   Terminal,
   FolderOpen,
   Cog,
@@ -37,6 +38,7 @@ export const APPS: AppMeta[] = [
   { id: 'tasks', title: 'Task Manager', shortTitle: 'Tasks', description: 'Live processes, CPU/RAM & windows', color: 'text-lime-400', icon: Activity, defaultSize: { w: 860, h: 540 } },
   { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', description: 'Interactive SSH PTY shell', color: 'text-emerald-400', icon: Terminal, defaultSize: { w: 760, h: 460 } },
   { id: 'files', title: 'Files (SFTP)', shortTitle: 'Files', description: 'Browse & edit remote files', color: 'text-amber-400', icon: FolderOpen, defaultSize: { w: 820, h: 500 } },
+  { id: 'notepad', title: 'Notepad', shortTitle: 'Notepad', description: 'Quick notes, local & SFTP text editor', color: 'text-sky-300', icon: FileText, defaultSize: { w: 720, h: 480 } },
   { id: 'services', title: 'Services', shortTitle: 'Services', description: 'Systemd unit control', color: 'text-sky-400', icon: Cog, defaultSize: { w: 680, h: 460 } },
   { id: 'docker', title: 'Docker', shortTitle: 'Docker', description: 'Containers & live logs', color: 'text-cyan-400', icon: Container, defaultSize: { w: 720, h: 460 } },
   { id: 'logs', title: 'Logs', shortTitle: 'Logs', description: 'Journald system logs', color: 'text-violet-400', icon: ScrollText, defaultSize: { w: 760, h: 460 } },
@@ -49,7 +51,7 @@ export const APPS: AppMeta[] = [
   { id: 'sshkeys', title: 'SSH Keys', shortTitle: 'SSH Keys', description: 'Manage authorized_keys', color: 'text-amber-300', icon: KeyRound, defaultSize: { w: 660, h: 400 } },
   { id: 'packages', title: 'Packages', shortTitle: 'Packages', description: 'Installed apt/rpm/apk', color: 'text-teal-400', icon: Package, defaultSize: { w: 620, h: 440 } },
   { id: 'git', title: 'Git', shortTitle: 'Git', description: 'Remote repo status & pull', color: 'text-orange-300', icon: GitBranch, defaultSize: { w: 660, h: 440 } },
-  { id: 'vscode', title: 'VS Code', shortTitle: 'VS Code', description: 'Monaco SFTP IDE & code-server tunnel', color: 'text-sky-400', icon: Code2, defaultSize: { w: 980, h: 620 } },
+  { id: 'vscode', title: 'ZunoCodeIDE', shortTitle: 'ZunoCodeIDE', description: 'Monaco SFTP IDE, vscode.dev & code-server', color: 'text-sky-400', icon: Code2, defaultSize: { w: 980, h: 620 } },
   { id: 's3', title: 'S3 Storage', shortTitle: 'S3', description: 'S3 buckets, objects & config', color: 'text-[#00d4ff]', icon: Database, defaultSize: { w: 800, h: 500 } },
   { id: 'mcp', title: 'MCP & AI CLIs', shortTitle: 'MCP/CLI', description: 'MCP, Gemini CLI & OpenCode', color: 'text-[#6ea8fe]', icon: Bot, defaultSize: { w: 680, h: 480 } },
 ];

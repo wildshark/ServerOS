@@ -149,6 +149,7 @@ export type AppId =
   | 'packages'
   | 'git'
   | 'vscode'
+  | 'notepad'
   | 'mcp'
   | 's3';
 

@@ -15,9 +15,9 @@ interface Props {
 
 const TABS: { id: HelpTopic; label: string; icon: typeof Info }[] = [
   { id: 'about', label: 'About', icon: Info },
-  { id: 'shortcuts', label: 'Shortcut Key', icon: Keyboard },
-  { id: 'update', label: 'Check for Update', icon: RefreshCw },
-  { id: 'settings', label: 'Setting', icon: Settings },
+  { id: 'shortcuts', label: 'Shortcut Keys', icon: Keyboard },
+  { id: 'update', label: 'Check for Updates', icon: RefreshCw },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 const SHORTCUTS: { keys: string; desc: string }[] = [
@@ -65,7 +65,7 @@ export function HelpModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[9600] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div

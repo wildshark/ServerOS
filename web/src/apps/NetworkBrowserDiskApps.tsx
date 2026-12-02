@@ -89,8 +89,12 @@ const QUICK_BOOKMARKS = [
   { label: 'MDN', url: 'https://developer.mozilla.org' },
 ];
 
+function isLoopbackUrl(u?: string): boolean {
+  return Boolean(u && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(u));
+}
+
 export function BrowserApp({ serverId, initialUrl }: { serverId: string | null; initialUrl?: string }) {
-  const [mode, setMode] = useState<'chromium' | 'tunnel'>(initialUrl ? 'tunnel' : 'chromium');
+  const [mode, setMode] = useState<'chromium' | 'tunnel'>(isLoopbackUrl(initialUrl) ? 'tunnel' : 'chromium');
   const [urlInput, setUrlInput] = useState(initialUrl || 'https://duckduckgo.com');
   const [tunnelUrl, setTunnelUrl] = useState(initialUrl || 'http://127.0.0.1:8080/');
   const [nonce, setNonce] = useState(0);
@@ -112,9 +116,13 @@ export function BrowserApp({ serverId, initialUrl }: { serverId: string | null; 
 
   useEffect(() => {
     if (initialUrl) {
-      setMode('tunnel');
       setUrlInput(initialUrl);
-      setTunnelUrl(initialUrl);
+      if (isLoopbackUrl(initialUrl)) {
+        setMode('tunnel');
+        setTunnelUrl(initialUrl);
+      } else {
+        setMode('chromium');
+      }
     }
   }, [initialUrl]);
 

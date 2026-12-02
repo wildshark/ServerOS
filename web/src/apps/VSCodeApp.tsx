@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api';
+import { BrowserApp } from './NetworkBrowserDiskApps';
 import { TerminalApp } from './TerminalApp';
 import type { FileEntry } from '../types';
 
@@ -67,8 +68,9 @@ interface OpenTab {
   language: string;
 }
 
-export function VSCodeApp({ serverId }: { serverId: string }) {
-  const [mode, setMode] = useState<'workspace' | 'codeserver'>('workspace');
+export function VSCodeApp({ serverId }: { serverId: string | null }) {
+  const [mode, setMode] = useState<'workspace' | 'vscodedev' | 'codeserver'>(serverId ? 'workspace' : 'vscodedev');
+  const [webIdeUrl, setWebIdeUrl] = useState<'https://vscode.dev' | 'https://github.dev'>('https://vscode.dev');
   const [rootPath, setRootPath] = useState('/srv/app');
   const [rootInput, setRootInput] = useState('/srv/app');
   const [treeMap, setTreeMap] = useState<Record<string, FileEntry[]>>({});
@@ -87,6 +89,7 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
   const [tunnelNonce, setTunnelNonce] = useState(0);
 
   const loadDir = async (dirPath: string) => {
+    if (!serverId) return;
     try {
       const entries = await api.listFiles(serverId, dirPath);
       const sorted = [...(entries || [])].sort((a, b) => {
@@ -111,6 +114,7 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
     setTreeMap({});
     setTabs([]);
     setActivePath(null);
+    if (!serverId) return;
     setExpanded({ [rootPath]: true });
     void loadDir(rootPath);
   }, [serverId]);
@@ -132,6 +136,7 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
   };
 
   const openFile = async (entry: FileEntry) => {
+    if (!serverId) return;
     if (entry.isDir) {
       toggleDir(entry.path);
       return;
@@ -159,6 +164,7 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
   };
 
   const saveActiveTab = async () => {
+    if (!serverId) return;
     const tab = tabs.find((t) => t.path === activePath);
     if (!tab) return;
     try {
@@ -183,6 +189,7 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
   };
 
   const createEntry = async () => {
+    if (!serverId) return;
     const name = newEntryName.trim();
     if (!name || !newEntryMode) return;
     const full = rootPath === '/' ? `/${name}` : `${rootPath}/${name}`;
@@ -204,6 +211,7 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
   };
 
   const deleteEntry = async (entry: FileEntry) => {
+    if (!serverId) return;
     try {
       await api.deleteFile(serverId, entry.path);
       closeTab(entry.path);
@@ -277,10 +285,10 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
   return (
     <div className="flex flex-col h-full bg-[#1e1e1e] text-[#cccccc] text-xs select-none">
       {/* Top Mode Bar */}
-      <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#252526] border-b border-[#333333]">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-[#252526] border-b border-[#333333]">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Code2 className="w-4 h-4 text-[#007acc]" />
-          <span className="font-semibold text-slate-200">VS Code</span>
+          <span className="font-semibold text-slate-200">ZunoCodeIDE</span>
           <div className="flex items-center gap-0.5 ml-2 bg-[#1e1e1e] border border-[#3c3c3c] rounded p-0.5">
             <button
               onClick={() => setMode('workspace')}
@@ -289,6 +297,14 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
               }`}
             >
               SFTP Workspace
+            </button>
+            <button
+              onClick={() => setMode('vscodedev')}
+              className={`px-2 py-0.5 rounded text-[11px] transition ${
+                mode === 'vscodedev' ? 'bg-[#007acc] text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              VS Code Web (vscode.dev)
             </button>
             <button
               onClick={() => setMode('codeserver')}
@@ -311,20 +327,65 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
               <Save className="w-3 h-3" /> Save
             </button>
           )}
-          <button
-            onClick={() => setShowTerminal((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded border border-[#3c3c3c] ${
-              showTerminal ? 'bg-[#007acc]/25 text-sky-300 border-[#007acc]' : 'bg-[#2d2d2d] text-slate-300 hover:bg-[#3c3c3c]'
-            }`}
-            title="Toggle Integrated Terminal"
-          >
-            <TerminalSquare className="w-3.5 h-3.5" /> Terminal
-          </button>
+          {mode === 'workspace' && serverId && (
+            <button
+              onClick={() => setShowTerminal((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded border border-[#3c3c3c] ${
+                showTerminal ? 'bg-[#007acc]/25 text-sky-300 border-[#007acc]' : 'bg-[#2d2d2d] text-slate-300 hover:bg-[#3c3c3c]'
+              }`}
+              title="Toggle Integrated Terminal"
+            >
+              <TerminalSquare className="w-3.5 h-3.5" /> Terminal
+            </button>
+          )}
         </div>
       </div>
 
       {/* Main Content */}
-      {mode === 'workspace' ? (
+      {mode === 'vscodedev' ? (
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#252526] border-b border-[#333333] text-[11px]">
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400">Cloud IDE:</span>
+              <button
+                onClick={() => setWebIdeUrl('https://vscode.dev')}
+                className={`px-2 py-0.5 rounded ${
+                  webIdeUrl === 'https://vscode.dev' ? 'bg-[#007acc] text-white' : 'bg-[#2d2d2d] text-slate-300 hover:bg-[#3c3c3c]'
+                }`}
+              >
+                vscode.dev
+              </button>
+              <button
+                onClick={() => setWebIdeUrl('https://github.dev')}
+                className={`px-2 py-0.5 rounded ${
+                  webIdeUrl === 'https://github.dev' ? 'bg-[#007acc] text-white' : 'bg-[#2d2d2d] text-slate-300 hover:bg-[#3c3c3c]'
+                }`}
+              >
+                github.dev
+              </button>
+            </div>
+            <span className="text-slate-400 hidden sm:inline">Powered by Zuno Chromium Engine</span>
+          </div>
+          <div className="flex-1 min-h-0">
+            <BrowserApp key={webIdeUrl} serverId={serverId} initialUrl={webIdeUrl} />
+          </div>
+        </div>
+      ) : !serverId ? (
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-slate-400 space-y-3">
+          <Code2 className="w-10 h-10 text-[#007acc]/70" />
+          <div className="text-sm font-medium text-slate-200">No SSH Server Connected</div>
+          <div className="max-w-md text-xs text-slate-400">
+            Connect to an SSH server to use SFTP Workspace or Remote code-server, or switch to{' '}
+            <strong className="text-slate-200">VS Code Web (vscode.dev)</strong> to start coding immediately.
+          </div>
+          <button
+            onClick={() => setMode('vscodedev')}
+            className="px-3 py-1.5 rounded bg-[#007acc] hover:bg-[#1a8ad4] text-white font-medium"
+          >
+            Open VS Code Web (vscode.dev)
+          </button>
+        </div>
+      ) : mode === 'workspace' ? (
         <div className="flex-1 flex min-h-0">
           {/* Activity Bar */}
           <div className="w-10 bg-[#333333] border-r border-[#252526] flex flex-col items-center py-2 gap-2 shrink-0">
@@ -480,7 +541,7 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
               ) : (
                 <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400 space-y-3">
                   <Code2 className="w-12 h-12 text-[#007acc]/70" />
-                  <div className="text-sm font-medium text-slate-200">Zuno VS Code Workspace</div>
+                  <div className="text-sm font-medium text-slate-200">ZunoCodeIDE Workspace</div>
                   <div className="max-w-md text-xs text-slate-400">
                     Select any file from the SFTP Explorer on the left to edit with Monaco Editor, press{' '}
                     <span className="font-mono text-slate-200">Ctrl+S</span> to save, or open the integrated terminal below.
@@ -580,7 +641,7 @@ export function VSCodeApp({ serverId }: { serverId: string }) {
       {/* VS Code Status Bar */}
       <div className="flex items-center justify-between px-3 py-1 bg-[#007acc] text-white text-[11px]">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="font-medium">SSH: {serverId}</span>
+          <span className="font-medium">{serverId ? `SSH: ${serverId}` : 'ZunoCodeIDE'}</span>
           {activeTab && <span className="truncate font-mono opacity-90">{activeTab.path}</span>}
           {statusMsg && <span className="bg-black/20 px-1.5 rounded">{statusMsg}</span>}
         </div>

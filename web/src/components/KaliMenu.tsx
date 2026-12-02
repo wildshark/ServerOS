@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, Info, Keyboard, RefreshCw, Search, Settings } from 'lucide-react';
+import { ChevronRight, Info, Search } from 'lucide-react';
 import { APP_MAP } from './AppRegistry';
 import type { AppId, HelpTopic } from '../types';
 
@@ -20,7 +20,7 @@ export function KaliDragonLogo({ className = 'w-5 h-5' }: { className?: string }
 }
 
 const KALI_CATEGORIES: { id: string; label: string; apps: AppId[] }[] = [
-  { id: '01', label: '01 · Shell & Files', apps: ['terminal', 'files'] },
+  { id: '01', label: '01 · Shell & Files', apps: ['terminal', 'files', 'notepad'] },
   { id: '02', label: '02 · Services & Docker', apps: ['services', 'docker', 'cron'] },
   { id: '03', label: '03 · Network & Web', apps: ['ports', 'browser', 'nginx'] },
   { id: '04', label: '04 · Security & Forensics', apps: ['security', 'sshkeys', 'logs'] },
@@ -28,12 +28,14 @@ const KALI_CATEGORIES: { id: string; label: string; apps: AppId[] }[] = [
   { id: '06', label: '06 · MCP & AI CLIs', apps: ['mcp'] },
 ];
 
-const HELP_ITEMS: { id: HelpTopic; label: string; description: string; icon: typeof Info; color: string }[] = [
-  { id: 'about', label: 'About', description: 'Version, architecture & system info for Zuno', icon: Info, color: 'text-sky-400' },
-  { id: 'shortcuts', label: 'Shortcut Key', description: 'Keyboard, window split & clipboard shortcuts', icon: Keyboard, color: 'text-emerald-400' },
-  { id: 'update', label: 'Check for Update', description: 'Verify backend version & release status', icon: RefreshCw, color: 'text-amber-400' },
-  { id: 'settings', label: 'Setting', description: 'Desktop, taskbar, and session preferences', icon: Settings, color: 'text-violet-400' },
-];
+const HELP_ENTRY = {
+  id: 'about' as HelpTopic,
+  label: 'Help & Settings',
+  description: 'About Zuno, Shortcut Keys, Check for Updates & Settings',
+  searchTerms: 'help about shortcut keys check update settings version preferences',
+  icon: Info,
+  color: 'text-sky-400',
+};
 
 export function KaliApplicationsMenu({
   onLaunch,
@@ -53,11 +55,9 @@ export function KaliApplicationsMenu({
         (a) => a.title.toLowerCase().includes(q) || a.description.toLowerCase().includes(q)
       )
     : null;
-  const filteredHelp = q
-    ? HELP_ITEMS.filter(
-        (h) => h.label.toLowerCase().includes(q) || h.description.toLowerCase().includes(q) || 'help'.includes(q)
-      )
-    : null;
+  const showFilteredHelp = Boolean(
+    q && (HELP_ENTRY.label.toLowerCase().includes(q) || HELP_ENTRY.searchTerms.includes(q))
+  );
 
   const isHelpCat = activeCat === 'help';
   const currentCat = KALI_CATEGORIES.find((c) => c.id === activeCat) || KALI_CATEGORIES[0];
@@ -104,26 +104,22 @@ export function KaliApplicationsMenu({
                 </button>
               );
             })}
-            {filteredHelp?.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    onOpenHelp(item.id);
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-[#367bf0]/20 text-left"
-                >
-                  <Icon className={`w-4 h-4 ${item.color}`} />
-                  <div>
-                    <div className="font-medium text-slate-100">Help: {item.label}</div>
-                    <div className="text-[11px] text-slate-400">{item.description}</div>
-                  </div>
-                </button>
-              );
-            })}
-            {filteredApps.length === 0 && (!filteredHelp || filteredHelp.length === 0) && (
+            {showFilteredHelp && (
+              <button
+                onClick={() => {
+                  onOpenHelp(HELP_ENTRY.id);
+                  onClose();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-[#367bf0]/20 text-left"
+              >
+                <Info className={`w-4 h-4 ${HELP_ENTRY.color}`} />
+                <div>
+                  <div className="font-medium text-slate-100">{HELP_ENTRY.label}</div>
+                  <div className="text-[11px] text-slate-400">{HELP_ENTRY.description}</div>
+                </div>
+              </button>
+            )}
+            {filteredApps.length === 0 && !showFilteredHelp && (
               <div className="p-4 text-slate-500 text-center">No matching tools</div>
             )}
           </div>
@@ -148,39 +144,38 @@ export function KaliApplicationsMenu({
               <div className="pt-1 mt-1 border-t border-slate-800/80">
                 <button
                   onMouseEnter={() => setActiveCat('help')}
-                  onClick={() => setActiveCat('help')}
+                  onClick={() => {
+                    onOpenHelp(HELP_ENTRY.id);
+                    onClose();
+                  }}
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition ${
                     isHelpCat
                       ? 'bg-[#367bf0]/25 text-[#6ea8fe] border border-[#367bf0]/40'
                       : 'text-slate-300 hover:bg-slate-800/60'
                   }`}
                 >
-                  <span className="font-medium truncate">Help:</span>
+                  <span className="font-medium truncate">Help &amp; Settings</span>
                   <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-60" />
                 </button>
               </div>
             </div>
             <div className="col-span-7 p-2 space-y-1">
               {isHelpCat
-                ? HELP_ITEMS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => {
-                          onOpenHelp(item.id);
-                          onClose();
-                        }}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-[#367bf0]/20 text-left transition"
-                      >
-                        <Icon className={`w-4 h-4 ${item.color} shrink-0`} />
-                        <div className="min-w-0">
-                          <div className="font-medium text-slate-100">{item.label}</div>
-                          <div className="text-[11px] text-slate-400 truncate">{item.description}</div>
-                        </div>
-                      </button>
-                    );
-                  })
+                ? (
+                    <button
+                      onClick={() => {
+                        onOpenHelp(HELP_ENTRY.id);
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-lg hover:bg-[#367bf0]/20 text-left transition"
+                    >
+                      <Info className={`w-4 h-4 ${HELP_ENTRY.color} shrink-0`} />
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-100">{HELP_ENTRY.label}</div>
+                        <div className="text-[11px] text-slate-400">{HELP_ENTRY.description}</div>
+                      </div>
+                    </button>
+                  )
                 : currentCat.apps.map((appId) => {
                     const app = APP_MAP[appId];
                     const Icon = app.icon;
