@@ -87,6 +87,51 @@ func ValidateLoopbackTarget(rawURL string) (*url.URL, string, error) {
 	return u, fmt.Sprintf("%s:%d", dialHost, port), nil
 }
 
+// ValidateInternetURL normalizes and validates an internet URL or search query for the Chromium browser.
+// Only http and https schemes are permitted.
+func ValidateInternetURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", errors.New("URL cannot be empty")
+	}
+	for _, r := range trimmed {
+		if r < 0x20 || r == 0x7f {
+			return "", errors.New("URL contains invalid control characters")
+		}
+	}
+
+	candidate := trimmed
+	if !strings.Contains(candidate, "://") {
+		lower := strings.ToLower(candidate)
+		for _, blocked := range []string{"javascript:", "data:", "vbscript:", "file:", "chrome:", "about:"} {
+			if strings.HasPrefix(lower, blocked) {
+				return "", errors.New("only http and https URLs are allowed")
+			}
+		}
+		if strings.ContainsAny(candidate, " \t") || (!strings.Contains(candidate, ".") && !strings.HasPrefix(lower, "localhost")) {
+			return "https://duckduckgo.com/?q=" + url.QueryEscape(candidate), nil
+		}
+		if strings.HasPrefix(lower, "localhost") || strings.HasPrefix(lower, "127.0.0.1") {
+			candidate = "http://" + candidate
+		} else {
+			candidate = "https://" + candidate
+		}
+	}
+
+	u, err := url.Parse(candidate)
+	if err != nil {
+		return "", fmt.Errorf("invalid URL: %w", err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", errors.New("only http and https URLs are allowed")
+	}
+	if u.Hostname() == "" {
+		return "", errors.New("URL host is required")
+	}
+	return u.String(), nil
+}
+
 // Vault provides AES-256-GCM encryption for locally stored SSH credentials.
 type Vault struct {
 	key []byte

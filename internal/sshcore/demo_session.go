@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,10 +36,24 @@ type DemoSession struct {
 	authKeys   []string
 	ufwRules   []string
 	packages   map[string]string
+	processes  []demoProcess
 	gitBranch  string
 	gitDirty   bool
 	tunnelSrv  *http.Server
 	tunnelAddr string
+}
+
+type demoProcess struct {
+	PID     int
+	PPID    int
+	User    string
+	CPU     float64
+	Mem     float64
+	RSSKB   int64
+	State   string
+	Elapsed string
+	Command string
+	Args    string
 }
 
 type demoContainer struct {
@@ -111,6 +126,20 @@ func NewDemoSession(profile ServerProfile) *DemoSession {
 			"postgresql-16": "16.4-0ubuntu0.24.04.2",
 			"htop":          "3.3.0-4build1",
 		},
+		processes: []demoProcess{
+			{PID: 1, PPID: 0, User: "root", CPU: 0.1, Mem: 0.2, RSSKB: 14200, State: "Ss", Elapsed: "18-04:12:05", Command: "systemd", Args: "/sbin/init splash"},
+			{PID: 412, PPID: 1, User: "root", CPU: 0.3, Mem: 0.5, RSSKB: 82400, State: "Ss", Elapsed: "18-04:12:01", Command: "systemd-journald", Args: "/lib/systemd/systemd-journald"},
+			{PID: 892, PPID: 1, User: "root", CPU: 0.4, Mem: 0.8, RSSKB: 131072, State: "Ssl", Elapsed: "18-04:11:50", Command: "fail2ban-server", Args: "/usr/bin/python3 /usr/bin/fail2ban-server -xf start"},
+			{PID: 1021, PPID: 1, User: "www-data", CPU: 1.8, Mem: 1.2, RSSKB: 196608, State: "S", Elapsed: "12-09:15:30", Command: "nginx", Args: "nginx: worker process"},
+			{PID: 1140, PPID: 1, User: "root", CPU: 2.4, Mem: 3.1, RSSKB: 508000, State: "Ssl", Elapsed: "18-04:11:44", Command: "dockerd", Args: "/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock"},
+			{PID: 1388, PPID: 1, User: "postgres", CPU: 6.2, Mem: 14.5, RSSKB: 2375680, State: "Ss", Elapsed: "18-04:11:40", Command: "postgres", Args: "/usr/lib/postgresql/16/bin/postgres -D /var/lib/postgresql/16/main"},
+			{PID: 1490, PPID: 1, User: "redis", CPU: 1.5, Mem: 2.8, RSSKB: 458752, State: "Ssl", Elapsed: "12-09:14:10", Command: "redis-server", Args: "/usr/bin/redis-server 127.0.0.1:6379"},
+			{PID: 2044, PPID: 1140, User: "ubuntu", CPU: 18.4, Mem: 8.9, RSSKB: 1458176, State: "Rl", Elapsed: "04-02:18:45", Command: "acme-api", Args: "/srv/app/acme-api --port=8080 --workers=8"},
+			{PID: 2195, PPID: 1140, User: "grafana", CPU: 4.1, Mem: 6.4, RSSKB: 1048576, State: "Ssl", Elapsed: "12-09:12:00", Command: "grafana-server", Args: "/usr/share/grafana/bin/grafana server --homepath=/usr/share/grafana"},
+			{PID: 4120, PPID: 1, User: "root", CPU: 0.2, Mem: 0.4, RSSKB: 65536, State: "Ss", Elapsed: "00:42:18", Command: "sshd", Args: "sshd: ubuntu@pts/0"},
+			{PID: 4512, PPID: 2044, User: "ubuntu", CPU: 11.7, Mem: 7.3, RSSKB: 1196032, State: "Rl", Elapsed: "01:15:09", Command: "node", Args: "node /srv/app/worker/queue-consumer.js"},
+			{PID: 4890, PPID: 1, User: "ubuntu", CPU: 3.6, Mem: 4.2, RSSKB: 688128, State: "S", Elapsed: "00:28:54", Command: "python3", Args: "python3 /usr/local/bin/metrics_collector.py"},
+		},
 		gitBranch: "main",
 	}
 
@@ -155,6 +184,48 @@ func (d *DemoSession) Exec(_ context.Context, cmd string) (ExecResult, error) {
 		memUsed := 6120 + sec*18
 		load1 := 0.36 + float64(sec)*0.03
 		out = fmt.Sprintf("HOSTNAME=prod-eu-01.internal\nOS=Ubuntu 24.04.1 LTS\nKERNEL=6.8.0-45-generic\nUPTIME=up 18 days, 4 hours, 12 minutes\nLOAD=%.2f 0.38 0.31\nMEM_TOTAL=16384\nMEM_USED=%d\nCPU_CORES=8\nIP=10.24.0.14\nDISK_TOTAL=120G\nDISK_USED=48G\nDISK_PCT=40%%\n", load1, memUsed)
+	case strings.HasPrefix(trimmed, "ZUNO_TASKS"):
+		sec := time.Now().Unix() % 7
+		memUsed := 6120 + sec*18
+		load1 := 0.36 + float64(sec)*0.03
+		var b strings.Builder
+		fmt.Fprintf(&b, "HOSTNAME=prod-eu-01.internal\nOS=Ubuntu 24.04.1 LTS\nKERNEL=6.8.0-45-generic\nUPTIME=up 18 days, 4 hours, 12 minutes\nLOAD=%.2f 0.38 0.31\nMEM_TOTAL=16384\nMEM_USED=%d\nSWAP_TOTAL=2048\nSWAP_USED=128\nCPU_CORES=8\nIP=10.24.0.14\nDISK_TOTAL=120G\nDISK_USED=48G\nDISK_PCT=40%%\n===PS===\n", load1, memUsed)
+		for i, p := range d.processes {
+			cpu := p.CPU
+			if p.State[0] == 'R' || p.CPU > 1.0 {
+				jitter := float64((int(sec)+i)%5-2) * 0.3
+				cpu = max(0.1, cpu+jitter)
+			}
+			fmt.Fprintf(&b, "%d %d %s %.1f %.1f %d %s %s %s %s\n", p.PID, p.PPID, p.User, cpu, p.Mem, p.RSSKB, p.State, p.Elapsed, p.Command, p.Args)
+		}
+		out = b.String()
+	case strings.HasPrefix(trimmed, "kill -"):
+		parts := strings.Fields(trimmed)
+		if len(parts) >= 3 {
+			sig := strings.TrimPrefix(parts[1], "-")
+			pid, err := strconv.Atoi(parts[2])
+			if err == nil {
+				for i, p := range d.processes {
+					if p.PID != pid {
+						continue
+					}
+					switch sig {
+					case "TERM", "KILL":
+						d.processes = append(d.processes[:i], d.processes[i+1:]...)
+						out = fmt.Sprintf("sent %s to %d\n", sig, pid)
+					case "STOP":
+						d.processes[i].State = "T"
+						out = fmt.Sprintf("stopped %d\n", pid)
+					case "CONT":
+						d.processes[i].State = "S"
+						out = fmt.Sprintf("continued %d\n", pid)
+					default:
+						out = fmt.Sprintf("sent %s to %d\n", sig, pid)
+					}
+					break
+				}
+			}
+		}
 	case strings.HasPrefix(trimmed, "systemctl list-units"):
 		var b strings.Builder
 		keys := make([]string, 0, len(d.services))

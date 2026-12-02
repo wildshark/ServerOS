@@ -15,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"zuno/internal/browser"
 	"zuno/internal/mcp"
 	"zuno/internal/modules"
 	"zuno/internal/s3store"
@@ -49,6 +50,9 @@ func NewServer(manager *sshcore.Manager, s3 *s3store.Store, allowedOrigins []str
 func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/health", s.handleHealth)
 	mux.HandleFunc("/api/mcp/info", s.handleMCPInfo)
+	mux.HandleFunc("/api/browser/status", s.handleBrowserStatus)
+	mux.HandleFunc("/api/browser/open-external", s.handleBrowserOpenExternal)
+	mux.HandleFunc("/api/browser/ws", s.handleBrowserWS)
 	mux.HandleFunc("/api/servers", s.handleServers)
 	mux.HandleFunc("/api/servers/", s.handleServerSubroutes)
 	mux.HandleFunc("/api/s3/profiles", s.handleS3Profiles)
@@ -529,6 +533,35 @@ func (s *Server) dispatchModule(w http.ResponseWriter, r *http.Request, sess ssh
 			return
 		}
 
+	case "tasks":
+		if r.Method == http.MethodGet {
+			snap, err := modules.GetTaskManager(ctx, sess)
+			if err != nil {
+				writeErr(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, snap)
+			return
+		}
+		if r.Method == http.MethodPost {
+			var body struct {
+				PID    int    `json:"pid"`
+				Signal string `json:"signal"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+				writeErr(w, http.StatusBadRequest, "invalid JSON")
+				return
+			}
+			res, err := modules.SignalProcess(ctx, sess, body.PID, body.Signal)
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, res)
+			return
+		}
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+
 	default:
 		writeErr(w, http.StatusNotFound, "unknown module endpoint")
 	}
@@ -625,6 +658,84 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request, id str
 			break
 		}
 	}
+	<-done
+}
+
+func (s *Server) handleBrowserStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	writeJSON(w, http.StatusOK, browser.GetStatus())
+}
+
+func (s *Server) handleBrowserOpenExternal(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var body struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	if err := browser.OpenExternalWindow(body.URL); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"launched": true})
+}
+
+func (s *Server) handleBrowserWS(w http.ResponseWriter, r *http.Request) {
+	ws, err := s.upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer ws.Close()
+
+	initialURL := r.URL.Query().Get("url")
+	if initialURL == "" {
+		initialURL = "https://duckduckgo.com"
+	}
+
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+
+	sess, err := browser.StartSession(ctx, initialURL)
+	if err != nil {
+		_ = ws.WriteJSON(browser.OutEvent{Type: "error", Error: err.Error()})
+		return
+	}
+	defer sess.Close()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case ev, ok := <-sess.Events():
+				if !ok {
+					return
+				}
+				if wErr := ws.WriteJSON(ev); wErr != nil {
+					return
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	for {
+		var msg browser.ClientMsg
+		if err := ws.ReadJSON(&msg); err != nil {
+			break
+		}
+		sess.HandleClientMsg(msg)
+	}
+	cancel()
 	<-done
 }
 

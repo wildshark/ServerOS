@@ -21,8 +21,9 @@ You can run Zuno as a **standalone native Windows desktop application** (`zuno-d
 
 ## Features
 
-### 16 Integrated Desktop Apps
-1. **Terminal** — Full `xterm.js` (`xterm-256color`) interactive PTY shell over WebSocket.
+### 17 Integrated Desktop Apps
+1. **Task Manager** — Live Linux process table (`ps`), CPU/RAM/Swap performance sparklines, POSIX signal controls (`TERM`/`KILL`/`HUP`/`STOP`/`CONT`), and open Zuno window manager.
+2. **Terminal** — Full `xterm.js` (`xterm-256color`) interactive PTY shell over WebSocket.
 2. **Files (SFTP)** — Browse directories, inspect/edit files inline, create folders, and delete entries.
 3. **Services** — Inspect `systemd` units and run `start`, `stop`, `restart`, or `reload`.
 4. **Docker** — List containers, control container lifecycle, and view live logs.
@@ -30,7 +31,7 @@ You can run Zuno as a **standalone native Windows desktop application** (`zuno-d
 6. **Cron** — View, add, and remove scheduled `crontab` jobs.
 7. **Nginx** — Inspect/edit `/etc/nginx/sites-enabled` virtual hosts and run `nginx -t`.
 8. **Ports** — Inspect listening TCP/UDP sockets (`ss -tulnp`) and open internal ports in Browser.
-9. **Browser** — Built-in HTTP reverse proxy tunneled over SSH (`direct-tcpip`) to `127.0.0.1:<port>`.
+10. **Browser** — Dual-mode Chromium internet browser (CDP screencast + interactive input + pop-out Chromium window) and SSH-tunneled HTTP reverse proxy (`direct-tcpip`) to `127.0.0.1:<port>`.
 10. **Disk** — Visual storage bars and filesystem mount usage (`df -hT`).
 11. **Login Security** — Inspect `ufw` firewall rules, `fail2ban` status, `last`, and `lastb`.
 12. **SSH Keys** — View, authorize, and revoke `~/.ssh/authorized_keys`.

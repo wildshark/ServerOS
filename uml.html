@@ -165,7 +165,18 @@ classDiagram
         -files map~string,DemoFile~
         -services []ServiceUnit
         -containers []ContainerInfo
+        -processes []demoProcess
         +Exec(ctx, cmd) ExecResult
+    }
+    class TaskManagerModule {
+        +GetTaskManager(ctx, sess) TaskManagerSnapshot
+        +SignalProcess(ctx, sess, pid, signal) ExecResult
+    }
+    class ChromiumBrowser {
+        +FindChromiumBinary() string
+        +StartSession(ctx, url) Session
+        +HandleClientMsg(msg)
+        +OpenExternalWindow(url) error
     }
     class Manager {
         -sessions map~string,Session~

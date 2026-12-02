@@ -58,6 +58,18 @@ func TestAPIWorkflowAndSecurity(t *testing.T) {
 		t.Fatalf("mcp/info failed: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
+	// 1c. Browser status & external URL validation
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/browser/status", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"available"`) {
+		t.Fatalf("browser/status failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/browser/open-external", strings.NewReader(`{"url":"file:///etc/passwd"}`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for file:// URL in open-external, got %d", rec.Code)
+	}
+
 	// 2. Save server profile & ensure password is redacted
 	body := `{"name":"web-01","host":"192.168.1.10","port":22,"username":"root","authType":"password","password":"top-secret-password"}`
 	rec = httptest.NewRecorder()
@@ -91,6 +103,7 @@ func TestAPIWorkflowAndSecurity(t *testing.T) {
 		"/api/servers/srv-demo-prod/sshkeys",
 		"/api/servers/srv-demo-prod/packages",
 		"/api/servers/srv-demo-prod/git?path=/srv/app",
+		"/api/servers/srv-demo-prod/tasks",
 	}
 	for _, ep := range endpoints {
 		r := httptest.NewRecorder()

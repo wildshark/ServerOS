@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import {
+  Activity,
   Terminal,
   FolderOpen,
   Cog,
@@ -32,6 +33,7 @@ export interface AppMeta {
 
 export const APPS: AppMeta[] = [
   { id: 'servers', title: 'All Servers', shortTitle: 'Servers', description: 'Live server cards, CPU/RAM/Disk & SSH config', color: 'text-[#6ea8fe]', icon: ServerCog, defaultSize: { w: 920, h: 560 } },
+  { id: 'tasks', title: 'Task Manager', shortTitle: 'Tasks', description: 'Live processes, CPU/RAM & windows', color: 'text-lime-400', icon: Activity, defaultSize: { w: 860, h: 540 } },
   { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', description: 'Interactive SSH PTY shell', color: 'text-emerald-400', icon: Terminal, defaultSize: { w: 760, h: 460 } },
   { id: 'files', title: 'Files (SFTP)', shortTitle: 'Files', description: 'Browse & edit remote files', color: 'text-amber-400', icon: FolderOpen, defaultSize: { w: 820, h: 500 } },
   { id: 'services', title: 'Services', shortTitle: 'Services', description: 'Systemd unit control', color: 'text-sky-400', icon: Cog, defaultSize: { w: 680, h: 460 } },
@@ -40,7 +42,7 @@ export const APPS: AppMeta[] = [
   { id: 'cron', title: 'Cron', shortTitle: 'Cron', description: 'Scheduled crontab jobs', color: 'text-orange-400', icon: Clock, defaultSize: { w: 620, h: 400 } },
   { id: 'nginx', title: 'Nginx', shortTitle: 'Nginx', description: 'Virtual hosts & nginx -t', color: 'text-green-400', icon: Server, defaultSize: { w: 760, h: 460 } },
   { id: 'ports', title: 'Ports', shortTitle: 'Ports', description: 'Listening TCP/UDP sockets', color: 'text-indigo-400', icon: Network, defaultSize: { w: 680, h: 420 } },
-  { id: 'browser', title: 'Browser', shortTitle: 'Browser', description: 'Tunneled internal web apps', color: 'text-blue-400', icon: Globe, defaultSize: { w: 860, h: 540 } },
+  { id: 'browser', title: 'Browser', shortTitle: 'Browser', description: 'Chromium internet & SSH tunnel browser', color: 'text-blue-400', icon: Globe, defaultSize: { w: 920, h: 580 } },
   { id: 'disk', title: 'Disk', shortTitle: 'Disk', description: 'Mounts & storage usage', color: 'text-yellow-400', icon: HardDrive, defaultSize: { w: 620, h: 400 } },
   { id: 'security', title: 'Login Security', shortTitle: 'Security', description: 'UFW, Fail2ban & logins', color: 'text-rose-400', icon: ShieldCheck, defaultSize: { w: 700, h: 480 } },
   { id: 'sshkeys', title: 'SSH Keys', shortTitle: 'SSH Keys', description: 'Manage authorized_keys', color: 'text-amber-300', icon: KeyRound, defaultSize: { w: 660, h: 400 } },

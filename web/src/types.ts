@@ -58,6 +58,13 @@ export interface NginxSite {
   path: string;
 }
 
+export interface BrowserStatus {
+  available: boolean;
+  engine: string;
+  path?: string;
+  error?: string;
+}
+
 export interface PortEntry {
   proto: string;
   state: string;
@@ -96,8 +103,37 @@ export interface GitStatus {
   changes: string[];
 }
 
+export interface ProcessInfo {
+  pid: number;
+  ppid: number;
+  user: string;
+  cpu: number;
+  mem: number;
+  rssKb: number;
+  state: string;
+  elapsed: string;
+  command: string;
+  args: string;
+}
+
+export interface TaskManagerSnapshot {
+  overview: ServerOverview;
+  load1: string;
+  load5: string;
+  load15: string;
+  total: number;
+  running: number;
+  sleeping: number;
+  stopped: number;
+  zombie: number;
+  swapTotal: string;
+  swapUsed: string;
+  processes: ProcessInfo[];
+}
+
 export type AppId =
   | 'servers'
+  | 'tasks'
   | 'terminal'
   | 'files'
   | 'services'

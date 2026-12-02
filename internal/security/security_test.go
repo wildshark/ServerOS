@@ -67,3 +67,28 @@ func TestVaultRoundTrip(t *testing.T) {
 		t.Fatalf("Decrypt mismatch: got %s", dec)
 	}
 }
+
+func TestValidateInternetURL(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"https://example.com/path", "https://example.com/path"},
+		{"example.com", "https://example.com"},
+		{"localhost:3000", "http://localhost:3000"},
+		{"golang cdp", "https://duckduckgo.com/?q=golang+cdp"},
+	}
+	for _, tc := range cases {
+		got, err := ValidateInternetURL(tc.in)
+		if err != nil || got != tc.want {
+			t.Errorf("ValidateInternetURL(%q) = (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
+		}
+	}
+
+	bad := []string{"", "file:///etc/passwd", "javascript:alert(1)", "chrome://settings", "ftp://example.com"}
+	for _, in := range bad {
+		if got, err := ValidateInternetURL(in); err == nil {
+			t.Errorf("expected ValidateInternetURL(%q) to fail, got %q", in, got)
+		}
+	}
+}

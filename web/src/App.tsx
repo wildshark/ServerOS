@@ -25,6 +25,7 @@ import { GitApp, PackagesApp, SSHKeysApp, SecurityApp } from './apps/SecurityKey
 import { MCPApp } from './apps/MCPApp';
 import { S3App } from './apps/S3App';
 import { AllServersApp } from './apps/AllServersApp';
+import { TaskManagerApp } from './apps/TaskManagerApp';
 import type { AppId, HelpTopic, OSWindow, ServerOverview, ServerProfile, SplitZone } from './types';
 
 interface SavedSession {
@@ -40,7 +41,7 @@ const PERSIST_KEY = 'zuno_persist_session_v1';
 
 type IconPosMap = Record<string, { x: number; y: number }>;
 
-const DEFAULT_DESKTOP_SHORTCUTS: AppId[] = ['servers', 'terminal', 'files', 'services', 'docker', 'browser', 's3', 'mcp'];
+const DEFAULT_DESKTOP_SHORTCUTS: AppId[] = ['servers', 'tasks', 'terminal', 'files', 'services', 'docker', 'browser', 's3', 'mcp'];
 
 function getDefaultIconPositions(): IconPosMap {
   const map: IconPosMap = {};
@@ -316,6 +317,23 @@ export default function App() {
     if (win.appId === 's3') {
       return <S3App />;
     }
+    if (win.appId === 'tasks') {
+      return (
+        <TaskManagerApp
+          serverId={activeServer?.connected ? activeServer.id : null}
+          windows={windows}
+          focusedId={focusedId}
+          onFocusWindow={(w) => {
+            setWorkspace(w.workspace);
+            focusWin(w.id);
+          }}
+          onCloseWindow={(winId) => setWindows((prev) => prev.filter((w) => w.id !== winId))}
+        />
+      );
+    }
+    if (win.appId === 'browser') {
+      return <BrowserApp serverId={activeServer?.connected ? activeServer.id : null} initialUrl={win.props?.url} />;
+    }
     if (win.appId === 'mcp') {
       return <MCPApp onOpenTerminal={() => openApp('terminal')} />;
     }
@@ -340,8 +358,6 @@ export default function App() {
         return <NginxApp serverId={sid} />;
       case 'ports':
         return <PortsApp serverId={sid} onOpenBrowser={(url) => openApp('browser', { url })} />;
-      case 'browser':
-        return <BrowserApp serverId={sid} initialUrl={win.props?.url} />;
       case 'disk':
         return <DiskApp serverId={sid} />;
       case 'security':

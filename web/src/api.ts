@@ -1,4 +1,5 @@
 import type {
+  BrowserStatus,
   ContainerInfo,
   DiskMount,
   FileEntry,
@@ -13,6 +14,7 @@ import type {
   ServerOverview,
   ServerProfile,
   ServiceUnit,
+  TaskManagerSnapshot,
 } from './types';
 
 interface ApiEnvelope<T> {
@@ -43,6 +45,12 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => request<{ status: string; version: string }>('/api/health'),
+  browserStatus: () => request<BrowserStatus>('/api/browser/status'),
+  openExternalBrowser: (url: string) =>
+    request<{ launched: boolean }>('/api/browser/open-external', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    }),
   mcpInfo: () => request<MCPInfo>('/api/mcp/info'),
   listServers: () => request<ServerProfile[]>('/api/servers'),
   saveServer: (payload: Record<string, unknown>) =>
@@ -106,6 +114,12 @@ export const api = {
     request<{ stdout: string; stderr: string; exitCode: number }>(`/api/servers/${id}/nginx`, { method: 'POST' }),
 
   listPorts: (id: string) => request<PortEntry[]>(`/api/servers/${id}/ports`),
+  getTaskManager: (id: string) => request<TaskManagerSnapshot>(`/api/servers/${id}/tasks`),
+  signalProcess: (id: string, pid: number, signal: string) =>
+    request<{ stdout: string; stderr: string; exitCode: number }>(`/api/servers/${id}/tasks`, {
+      method: 'POST',
+      body: JSON.stringify({ pid, signal }),
+    }),
   listDisks: (id: string) => request<DiskMount[]>(`/api/servers/${id}/disk`),
   getSecurity: (id: string) => request<SecuritySummary>(`/api/servers/${id}/security`),
 

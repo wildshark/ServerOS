@@ -21,9 +21,10 @@
 - `cmd/zuno`: Entry point, `.env` configuration loader, HTTP/WebSocket server, graceful shutdown.
 - `cmd/zuno-desktop`: Native Windows standalone desktop entry point using `go-webview2`.
 - `internal/config`: Environment-based configuration (`ZUNO_ADDR`, `ZUNO_DATA_DIR`, `ZUNO_MASTER_KEY`, `ZUNO_ALLOWED_ORIGINS`, `ZUNO_ENABLE_DEMO`, with `SERVEROS_*` fallback).
-- `internal/security`: AES-256-GCM vault, POSIX `shellQuote`, identifier validators, HTTP security middleware.
+- `internal/security`: AES-256-GCM vault, POSIX `shellQuote`, identifier validators, `ValidateLoopbackTarget`, `ValidateInternetURL`, HTTP security middleware.
+- `internal/browser`: Local Chromium/Chrome/Edge discovery (`FindChromiumBinary`), headless CDP screencast + interactive input session (`StartSession`), and native Chromium window launcher (`OpenExternalWindow`).
 - `internal/sshcore`: `Session` interface, `SSHSession` (real SSH/SFTP/PTY/Tunnel), `DemoSession` (simulated Linux host), `Manager` (multi-server connection pool), and encrypted `ProfileStore`.
-- `internal/modules`: 14 domain modules (`terminal`, `files`, `services`, `docker`, `logs`, `cron`, `nginx`, `ports`, `browser`, `disk`, `security`, `sshkeys`, `packages`, `git`) + `overview` telemetry.
+- `internal/modules`: 15 domain modules (`terminal`, `files`, `services`, `docker`, `logs`, `cron`, `nginx`, `ports`, `browser`, `disk`, `security`, `sshkeys`, `packages`, `git`, `tasks`) + `overview` telemetry.
 - `internal/api`: REST + WebSocket handlers with standardized JSON responses (`{ok, data, error}`) and input validation.
 - `internal/ui`: Embedded production React+Vite bundle (`embed.FS`).
 - `web/`: React + TypeScript + Tailwind CSS + xterm.js Desktop OS interface with window manager, dock, top bar, Spotlight-style launcher, and 14 dedicated apps.
