@@ -21,10 +21,10 @@ export const DEFAULT_TASKBAR: TaskbarConfig = {
 };
 
 export const DEFAULT_WALLPAPER: WallpaperConfig = {
-  preset: 'kali-blue',
-  customUrl: '',
-  showDragon: true,
-  dimOpacity: 25,
+  preset: 'custom',
+  customUrl: '/wallpaper2.jpg',
+  showDragon: false,
+  dimOpacity: 20,
 };
 
 export const WALLPAPER_PRESETS: {
@@ -78,8 +78,8 @@ export function WallpaperModal({
   const applyCustomUrl = () => {
     const trimmed = urlInput.trim();
     if (!trimmed) return;
-    if (!trimmed.startsWith('https://') && !trimmed.startsWith('http://') && !trimmed.startsWith('data:image/')) {
-      setErr('URL must start with https://, http://, or data:image/');
+    if (!trimmed.startsWith('https://') && !trimmed.startsWith('http://') && !trimmed.startsWith('data:image/') && !trimmed.startsWith('/')) {
+      setErr('URL must start with https://, http://, data:image/, or /');
       return;
     }
     setErr('');
@@ -87,7 +87,7 @@ export function WallpaperModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[9600] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg rounded-2xl bg-[#0b111e] border border-[#367bf0]/40 shadow-2xl overflow-hidden text-xs"

@@ -131,6 +131,18 @@ func TestAPIWorkflowAndSecurity(t *testing.T) {
 		t.Fatalf("files/read mismatch: %s", rec.Body.String())
 	}
 
+	// 5b. Path-preserving SSH tunnel proxy (used by VS Code code-server mode)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/servers/srv-demo-prod/tunnel/8080/health", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Internal Service Preview") {
+		t.Fatalf("tunnel proxy failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/servers/srv-demo-prod/tunnel/99999/", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid tunnel port, got %d", rec.Code)
+	}
+
 	// 6. Browser SSH Tunnel Proxy (loopback allowed, SSRF blocked)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/servers/srv-demo-prod/browser/proxy?target=http://127.0.0.1:8080/", nil))

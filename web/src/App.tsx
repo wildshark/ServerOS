@@ -26,6 +26,7 @@ import { MCPApp } from './apps/MCPApp';
 import { S3App } from './apps/S3App';
 import { AllServersApp } from './apps/AllServersApp';
 import { TaskManagerApp } from './apps/TaskManagerApp';
+import { VSCodeApp } from './apps/VSCodeApp';
 import type { AppId, HelpTopic, OSWindow, ServerOverview, ServerProfile, SplitZone } from './types';
 
 interface SavedSession {
@@ -41,14 +42,21 @@ const PERSIST_KEY = 'zuno_persist_session_v1';
 
 type IconPosMap = Record<string, { x: number; y: number }>;
 
-const DEFAULT_DESKTOP_SHORTCUTS: AppId[] = ['servers', 'tasks', 'terminal', 'files', 'services', 'docker', 'browser', 's3', 'mcp'];
+const DEFAULT_DESKTOP_SHORTCUTS: AppId[] = ['servers', 'services', 'terminal', 'browser', 'files'];
+const DEFAULT_TASKBAR_APPS: AppId[] = ['servers', 'tasks', 'terminal', 'files'];
 
 function getDefaultIconPositions(): IconPosMap {
   const map: IconPosMap = {};
-  APPS.forEach((app, idx) => {
-    const col = idx % 7;
-    const row = Math.floor(idx / 7);
-    map[app.id] = { x: 24 + col * 108, y: 56 + row * 104 };
+  DEFAULT_DESKTOP_SHORTCUTS.forEach((id, idx) => {
+    map[id] = { x: 20, y: 56 + idx * 100 };
+  });
+  let extraIdx = 0;
+  APPS.forEach((app) => {
+    if (map[app.id]) return;
+    const col = 1 + Math.floor(extraIdx / 5);
+    const row = extraIdx % 5;
+    map[app.id] = { x: 20 + col * 108, y: 56 + row * 100 };
+    extraIdx++;
   });
   return map;
 }
@@ -88,7 +96,7 @@ export default function App() {
   const [spotlightQuery, setSpotlightQuery] = useState('');
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
   const [wallpaper, setWallpaper] = useState<WallpaperConfig>(() =>
-    loadJSON('zuno_wallpaper_v1', DEFAULT_WALLPAPER)
+    loadJSON('zuno_wallpaper_v2', DEFAULT_WALLPAPER)
   );
   const [taskbar, setTaskbar] = useState<TaskbarConfig>(() =>
     loadJSON('zuno_taskbar_v1', DEFAULT_TASKBAR)
@@ -96,10 +104,10 @@ export default function App() {
   const [dockHovered, setDockHovered] = useState(false);
   const [iconPositions, setIconPositions] = useState<IconPosMap>(() => ({
     ...getDefaultIconPositions(),
-    ...loadJSON<IconPosMap>('zuno_icon_positions_v1', {}),
+    ...loadJSON<IconPosMap>('zuno_icon_positions_v2', {}),
   }));
   const [desktopShortcuts, setDesktopShortcuts] = useState<AppId[]>(() =>
-    loadJSON<AppId[]>('zuno_desktop_shortcuts_v1', DEFAULT_DESKTOP_SHORTCUTS)
+    loadJSON<AppId[]>('zuno_desktop_shortcuts_v2', DEFAULT_DESKTOP_SHORTCUTS)
   );
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const [dockCtxMenu, setDockCtxMenu] = useState<{ appId: AppId; x: number; y: number } | null>(null);
@@ -118,7 +126,7 @@ export default function App() {
   const updateWallpaper = (next: WallpaperConfig) => {
     setWallpaper(next);
     try {
-      localStorage.setItem('zuno_wallpaper_v1', JSON.stringify(next));
+      localStorage.setItem('zuno_wallpaper_v2', JSON.stringify(next));
     } catch {
       // ignore storage quota errors
     }
@@ -136,14 +144,14 @@ export default function App() {
   const resetIconPositions = () => {
     const defaults = getDefaultIconPositions();
     setIconPositions(defaults);
-    localStorage.setItem('zuno_icon_positions_v1', JSON.stringify(defaults));
+    localStorage.setItem('zuno_icon_positions_v2', JSON.stringify(defaults));
   };
 
   const addDesktopShortcut = (appId: AppId, dropPos?: { x: number; y: number }) => {
     setDesktopShortcuts((prev) => {
       if (prev.includes(appId)) return prev;
       const next = [...prev, appId];
-      localStorage.setItem('zuno_desktop_shortcuts_v1', JSON.stringify(next));
+      localStorage.setItem('zuno_desktop_shortcuts_v2', JSON.stringify(next));
       return next;
     });
     if (dropPos) {
@@ -153,7 +161,7 @@ export default function App() {
       };
       setIconPositions((prev) => {
         const next = { ...prev, [appId]: snapped };
-        localStorage.setItem('zuno_icon_positions_v1', JSON.stringify(next));
+        localStorage.setItem('zuno_icon_positions_v2', JSON.stringify(next));
         return next;
       });
     }
@@ -162,7 +170,7 @@ export default function App() {
   const removeDesktopShortcut = (appId: AppId) => {
     setDesktopShortcuts((prev) => {
       const next = prev.filter((id) => id !== appId);
-      localStorage.setItem('zuno_desktop_shortcuts_v1', JSON.stringify(next));
+      localStorage.setItem('zuno_desktop_shortcuts_v2', JSON.stringify(next));
       return next;
     });
   };
@@ -280,9 +288,26 @@ export default function App() {
   };
 
   const focusWin = (id: string) => {
-    setWindows((prev) => prev.map((w) => (w.id === id ? { ...w, minimized: false, zIndex: nextZ } : w)));
+    setWindows((prev) => {
+      if (nextZ >= 5000) {
+        const sorted = [...prev].sort((a, b) => a.zIndex - b.zIndex);
+        const map = new Map<string, number>();
+        let z = 10;
+        for (const w of sorted) {
+          if (w.id !== id) map.set(w.id, z++);
+        }
+        map.set(id, z);
+        setNextZ(z + 1);
+        return prev.map((w) => ({
+          ...w,
+          minimized: w.id === id ? false : w.minimized,
+          zIndex: map.get(w.id) ?? 10,
+        }));
+      }
+      return prev.map((w) => (w.id === id ? { ...w, minimized: false, zIndex: nextZ } : w));
+    });
     setFocusedId(id);
-    setNextZ((z) => z + 1);
+    if (nextZ < 5000) setNextZ((z) => z + 1);
   };
 
   const switchServer = async (id: string) => {
@@ -368,6 +393,8 @@ export default function App() {
         return <PackagesApp serverId={sid} />;
       case 'git':
         return <GitApp serverId={sid} />;
+      case 'vscode':
+        return <VSCodeApp serverId={sid} />;
     }
   };
 
@@ -446,7 +473,7 @@ export default function App() {
       )}
 
       {/* Kali Xfce Top Panel */}
-      <header className="fixed top-0 inset-x-0 h-9 z-40 px-2.5 flex items-center justify-between bg-[#070b14]/90 backdrop-blur-md border-b border-[#367bf0]/25 text-xs">
+      <header className="fixed top-0 inset-x-0 h-9 z-[9000] px-2.5 flex items-center justify-between bg-[#070b14]/90 backdrop-blur-md border-b border-[#367bf0]/25 text-xs">
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => setKaliMenuOpen((v) => !v)}
@@ -643,7 +670,7 @@ export default function App() {
                       y: Math.round(cur.y / 16) * 16,
                     };
                     const next = { ...prev, [app.id]: snapped };
-                    localStorage.setItem('zuno_icon_positions_v1', JSON.stringify(next));
+                    localStorage.setItem('zuno_icon_positions_v2', JSON.stringify(next));
                     return next;
                   });
                 } else {
@@ -754,7 +781,7 @@ export default function App() {
       {taskbar.autoHide && !dockHovered && (
         <div
           onMouseEnter={() => setDockHovered(true)}
-          className={`fixed z-40 ${
+          className={`fixed z-[9000] ${
             taskbar.position === 'bottom'
               ? 'bottom-0 inset-x-16 h-3 cursor-pointer'
               : taskbar.position === 'left'
@@ -774,7 +801,7 @@ export default function App() {
       <nav
         onMouseEnter={() => setDockHovered(true)}
         onMouseLeave={() => setDockHovered(false)}
-        className={`fixed z-40 flex items-center gap-1.5 p-2 rounded-2xl bg-[#070b14]/90 backdrop-blur-xl border border-[#367bf0]/30 shadow-2xl transition-transform duration-200 ${
+        className={`fixed z-[9000] flex items-center gap-1.5 p-2 rounded-2xl bg-[#070b14]/90 backdrop-blur-xl border border-[#367bf0]/30 shadow-2xl transition-transform duration-200 ${
           taskbar.position === 'bottom'
             ? 'bottom-2.5 left-1/2 -translate-x-1/2 flex-row max-w-[96vw] overflow-x-auto'
             : taskbar.position === 'left'
@@ -790,9 +817,14 @@ export default function App() {
             : ''
         }`}
       >
-        {APPS.map((app) => {
+        {[
+          ...DEFAULT_TASKBAR_APPS.map((id) => APP_MAP[id]),
+          ...APPS.filter((a) => !DEFAULT_TASKBAR_APPS.includes(a.id) && workspaceWindows.some((w) => w.appId === a.id)),
+        ].map((app) => {
           const Icon = app.icon;
-          const isOpen = workspaceWindows.some((w) => w.appId === app.id);
+          const appWins = workspaceWindows.filter((w) => w.appId === app.id);
+          const isOpen = appWins.length > 0;
+          const isAllMinimized = isOpen && appWins.every((w) => w.minimized);
           return (
             <button
               key={app.id}
@@ -814,12 +846,14 @@ export default function App() {
               }}
               onClick={() => openApp(app.id)}
               title={`${app.title} — Drag or right-click to create desktop shortcut`}
-              className="relative p-2 rounded-xl hover:bg-[#367bf0]/20 hover:scale-110 transition shrink-0"
+              className={`relative p-2 rounded-xl hover:bg-[#367bf0]/20 hover:scale-110 transition shrink-0 ${
+                isOpen ? 'bg-[#367bf0]/10' : ''
+              }`}
             >
-              <Icon className={`w-5 h-5 ${app.color}`} />
+              <Icon className={`w-5 h-5 ${app.color} ${isAllMinimized ? 'opacity-70' : ''}`} />
               {isOpen && (
                 <span
-                  className={`absolute rounded-full bg-[#367bf0] ${
+                  className={`absolute rounded-full ${isAllMinimized ? 'bg-amber-400' : 'bg-[#367bf0]'} ${
                     taskbar.position === 'bottom'
                       ? 'bottom-0.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5'
                       : taskbar.position === 'left'
@@ -837,7 +871,7 @@ export default function App() {
       {dockCtxMenu && (
         <div
           style={{ left: dockCtxMenu.x, top: dockCtxMenu.y }}
-          className="fixed z-50 w-52 rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl py-1 text-xs"
+          className="fixed z-[9600] w-52 rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl py-1 text-xs"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="px-3 py-1 text-[11px] font-semibold text-[#6ea8fe] border-b border-slate-800">
@@ -1035,7 +1069,7 @@ export default function App() {
       {/* Spotlight Launcher */}
       {spotlightOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center pt-24 p-4"
+          className="fixed inset-0 z-[9500] bg-black/50 backdrop-blur-sm flex items-start justify-center pt-24 p-4"
           onClick={() => setSpotlightOpen(false)}
         >
           <div

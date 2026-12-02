@@ -8,7 +8,7 @@
    - **Exec channels**: `systemctl`, `docker`, `journalctl`, `crontab`, `nginx`, `ss`, `df`, `lsblk`, `last`, `lastb`, `ufw`, `fail2ban-client`, `apt`/`dnf`/`pacman`/`apk`, `git`.
    - **PTY Shell + WebSocket**: Full interactive terminal powered by `xterm.js` over WebSocket.
    - **SFTP Subsystem**: File browsing, preview, inline editing, upload/download, permissions, and deletion.
-   - **SSH Direct-TCPIP Tunnel**: Built-in **Browser** app proxies HTTP traffic through the SSH connection to `127.0.0.1:<port>` on the remote server, letting you inspect internal dashboards, Prometheus, Grafana, or dev servers without exposing ports publicly.
+   - **SSH Direct-TCPIP Tunnel**: Built-in **Browser** and **VS Code** apps proxy HTTP and WebSocket traffic through the SSH connection to `127.0.0.1:<port>` on the remote server (`/api/servers/{id}/browser/proxy` and `/api/servers/{id}/tunnel/{port}/*`), letting you inspect internal dashboards, Prometheus, Grafana, or `code-server` without exposing ports publicly.
 2. **Demo / Sandbox Mode**: Includes an optional built-in **Demo Linux Server** (`demo://prod-eu-01.internal`) implementing the exact same `ServerSession` interface so the full OS desktop and all 14 apps can be explored and tested even without a live SSH host.
 3. **Security Architecture**:
    - **Command Injection Prevention**: Every dynamic argument passed to remote shells is sanitized via strict allowlists (service names, container IDs, package names, git refs) and POSIX single-quote escaping (`shellQuote`).

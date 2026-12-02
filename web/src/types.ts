@@ -148,6 +148,7 @@ export type AppId =
   | 'sshkeys'
   | 'packages'
   | 'git'
+  | 'vscode'
   | 'mcp'
   | 's3';
 

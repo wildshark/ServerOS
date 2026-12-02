@@ -24,7 +24,7 @@ const KALI_CATEGORIES: { id: string; label: string; apps: AppId[] }[] = [
   { id: '02', label: '02 · Services & Docker', apps: ['services', 'docker', 'cron'] },
   { id: '03', label: '03 · Network & Web', apps: ['ports', 'browser', 'nginx'] },
   { id: '04', label: '04 · Security & Forensics', apps: ['security', 'sshkeys', 'logs'] },
-  { id: '05', label: '05 · System & Dev', apps: ['servers', 'tasks', 'disk', 's3', 'packages', 'git'] },
+  { id: '05', label: '05 · System & Dev', apps: ['servers', 'tasks', 'vscode', 'disk', 's3', 'packages', 'git'] },
   { id: '06', label: '06 · MCP & AI CLIs', apps: ['mcp'] },
 ];
 
@@ -64,7 +64,7 @@ export function KaliApplicationsMenu({
 
   return (
     <div
-      className="fixed inset-0 z-50"
+      className="fixed inset-0 z-[9500]"
       onClick={onClose}
     >
       <div

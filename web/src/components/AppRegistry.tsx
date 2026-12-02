@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   Activity,
+  Code2,
   Terminal,
   FolderOpen,
   Cog,
@@ -48,6 +49,7 @@ export const APPS: AppMeta[] = [
   { id: 'sshkeys', title: 'SSH Keys', shortTitle: 'SSH Keys', description: 'Manage authorized_keys', color: 'text-amber-300', icon: KeyRound, defaultSize: { w: 660, h: 400 } },
   { id: 'packages', title: 'Packages', shortTitle: 'Packages', description: 'Installed apt/rpm/apk', color: 'text-teal-400', icon: Package, defaultSize: { w: 620, h: 440 } },
   { id: 'git', title: 'Git', shortTitle: 'Git', description: 'Remote repo status & pull', color: 'text-orange-300', icon: GitBranch, defaultSize: { w: 660, h: 440 } },
+  { id: 'vscode', title: 'VS Code', shortTitle: 'VS Code', description: 'Monaco SFTP IDE & code-server tunnel', color: 'text-sky-400', icon: Code2, defaultSize: { w: 980, h: 620 } },
   { id: 's3', title: 'S3 Storage', shortTitle: 'S3', description: 'S3 buckets, objects & config', color: 'text-[#00d4ff]', icon: Database, defaultSize: { w: 800, h: 500 } },
   { id: 'mcp', title: 'MCP & AI CLIs', shortTitle: 'MCP/CLI', description: 'MCP, Gemini CLI & OpenCode', color: 'text-[#6ea8fe]', icon: Bot, defaultSize: { w: 680, h: 480 } },
 ];

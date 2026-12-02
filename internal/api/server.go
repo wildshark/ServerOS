@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -231,6 +234,11 @@ func (s *Server) handleServerSubroutes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) dispatchModule(w http.ResponseWriter, r *http.Request, sess sshcore.Session, sub string) {
+	if strings.HasPrefix(sub, "tunnel/") {
+		s.handleTunnelProxy(w, r, sess, strings.TrimPrefix(sub, "tunnel/"))
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 
@@ -582,7 +590,7 @@ func (s *Server) handleBrowserProxy(w http.ResponseWriter, r *http.Request, sess
 	}
 	client := &http.Client{Transport: transport, Timeout: 10 * time.Second}
 
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, u.String(), nil)
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, u.String(), r.Body)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
@@ -600,6 +608,37 @@ func (s *Server) handleBrowserProxy(w http.ResponseWriter, r *http.Request, sess
 	}
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, 4<<20))
+}
+
+// handleTunnelProxy proxies HTTP and WebSocket traffic over an SSH direct-tcpip tunnel
+// to 127.0.0.1:<port> while preserving subpaths for apps like code-server / code serve-web.
+func (s *Server) handleTunnelProxy(w http.ResponseWriter, r *http.Request, sess sshcore.Session, rest string) {
+	portStr, tail, _ := strings.Cut(rest, "/")
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 1 || port > 65535 {
+		writeErr(w, http.StatusBadRequest, "invalid tunnel port")
+		return
+	}
+	dialAddr := fmt.Sprintf("127.0.0.1:%d", port)
+	target := &url.URL{Scheme: "http", Host: dialAddr}
+
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.Transport = &http.Transport{
+		DialContext: func(_ context.Context, _, _ string) (net.Conn, error) {
+			return sess.DialTunnel(dialAddr)
+		},
+	}
+	origDirector := proxy.Director
+	proxy.Director = func(req *http.Request) {
+		origDirector(req)
+		req.Host = dialAddr
+		req.URL.Path = "/" + tail
+		req.URL.RawPath = ""
+	}
+	proxy.ErrorHandler = func(rw http.ResponseWriter, _ *http.Request, err error) {
+		writeErr(rw, http.StatusBadGateway, "tunnel error: "+err.Error())
+	}
+	proxy.ServeHTTP(w, r)
 }
 
 func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request, id string) {
