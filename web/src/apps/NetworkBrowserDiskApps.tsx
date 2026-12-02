@@ -82,6 +82,7 @@ export function PortsApp({
 }
 
 const QUICK_BOOKMARKS = [
+  { label: 'VS Code Web', url: 'https://vscode.dev/' },
   { label: 'DuckDuckGo', url: 'https://duckduckgo.com' },
   { label: 'GitHub', url: 'https://github.com' },
   { label: 'Wikipedia', url: 'https://en.wikipedia.org' },

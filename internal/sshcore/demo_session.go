@@ -37,6 +37,8 @@ type DemoSession struct {
 	ufwRules   []string
 	packages   map[string]string
 	processes  []demoProcess
+	sandboxOn  bool
+	sandboxCLI map[string]bool
 	gitBranch  string
 	gitDirty   bool
 	tunnelSrv  *http.Server
@@ -140,7 +142,8 @@ func NewDemoSession(profile ServerProfile) *DemoSession {
 			{PID: 4512, PPID: 2044, User: "ubuntu", CPU: 11.7, Mem: 7.3, RSSKB: 1196032, State: "Rl", Elapsed: "01:15:09", Command: "node", Args: "node /srv/app/worker/queue-consumer.js"},
 			{PID: 4890, PPID: 1, User: "ubuntu", CPU: 3.6, Mem: 4.2, RSSKB: 688128, State: "S", Elapsed: "00:28:54", Command: "python3", Args: "python3 /usr/local/bin/metrics_collector.py"},
 		},
-		gitBranch: "main",
+		sandboxCLI: map[string]bool{},
+		gitBranch:  "main",
 	}
 
 	d.startLocalDemoWeb()
@@ -184,6 +187,49 @@ func (d *DemoSession) Exec(_ context.Context, cmd string) (ExecResult, error) {
 		memUsed := 6120 + sec*18
 		load1 := 0.36 + float64(sec)*0.03
 		out = fmt.Sprintf("HOSTNAME=prod-eu-01.internal\nOS=Ubuntu 24.04.1 LTS\nKERNEL=6.8.0-45-generic\nUPTIME=up 18 days, 4 hours, 12 minutes\nLOAD=%.2f 0.38 0.31\nMEM_TOTAL=16384\nMEM_USED=%d\nCPU_CORES=8\nIP=10.24.0.14\nDISK_TOTAL=120G\nDISK_USED=48G\nDISK_PCT=40%%\n", load1, memUsed)
+	case strings.HasPrefix(trimmed, "ZUNO_SANDBOX_STATUS"):
+		netOK := 0
+		volOK := 0
+		if d.sandboxOn {
+			netOK = 1
+			volOK = 1
+		}
+		claudeSt := "missing"
+		if d.sandboxCLI["claude"] {
+			claudeSt = "true"
+		}
+		opencodeSt := "missing"
+		if d.sandboxCLI["opencode"] {
+			opencodeSt = "true"
+		}
+		geminiSt := "missing"
+		if d.sandboxCLI["gemini"] {
+			geminiSt = "true"
+		}
+		out = fmt.Sprintf("DOCKER_BIN=1\nDOCKER_VER=27.3.1\nDOCKER_RUN=1\nNET_OK=%d\nVOL_OK=%d\nCLI_zuno-cli-claude=%s\nCLI_zuno-cli-opencode=%s\nCLI_zuno-cli-gemini=%s\n", netOK, volOK, claudeSt, opencodeSt, geminiSt)
+	case strings.HasPrefix(trimmed, "ZUNO_SANDBOX_INSTALL_DOCKER"):
+		out = "docker 27.3.1 installed (demo)\n"
+	case strings.HasPrefix(trimmed, "ZUNO_SANDBOX_START_DOCKER"):
+		out = "docker service started (demo)\n"
+	case strings.HasPrefix(trimmed, "ZUNO_SANDBOX_SETUP"):
+		d.sandboxOn = true
+		out = "zuno-sandbox-net created\nzuno-sandbox-workspace created\nnode:22-alpine ready\n"
+	case strings.HasPrefix(trimmed, "ZUNO_SANDBOX_CLI_INSTALL "):
+		cli := strings.TrimSpace(strings.TrimPrefix(trimmed, "ZUNO_SANDBOX_CLI_INSTALL "))
+		d.sandboxOn = true
+		d.sandboxCLI[cli] = true
+		out = fmt.Sprintf("installed %s in zuno-cli-%s (demo)\n", cli, cli)
+	case strings.HasPrefix(trimmed, "ZUNO_SANDBOX_CLI_VALIDATE "):
+		cli := strings.TrimSpace(strings.TrimPrefix(trimmed, "ZUNO_SANDBOX_CLI_VALIDATE "))
+		if d.sandboxCLI[cli] {
+			out = fmt.Sprintf("/usr/local/bin/%s v1.0.0-sandbox\n", cli)
+		} else {
+			return ExecResult{Stderr: "container not found", ExitCode: 1}, errors.New("container not found")
+		}
+	case strings.HasPrefix(trimmed, "ZUNO_SANDBOX_CLI_REMOVE "):
+		cli := strings.TrimSpace(strings.TrimPrefix(trimmed, "ZUNO_SANDBOX_CLI_REMOVE "))
+		delete(d.sandboxCLI, cli)
+		out = fmt.Sprintf("removed zuno-cli-%s\n", cli)
 	case strings.HasPrefix(trimmed, "ZUNO_TASKS"):
 		sec := time.Now().Unix() % 7
 		memUsed := 6120 + sec*18

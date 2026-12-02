@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Bot, Check, Copy, Terminal } from 'lucide-react';
+import { Bot, Check, Container, Copy, Terminal } from 'lucide-react';
 import { api } from '../api';
+import { DockerSandboxApp } from './DockerSandboxApp';
 import type { MCPInfo } from '../types';
 
-export function MCPApp({ onOpenTerminal }: { onOpenTerminal: () => void }) {
+export function MCPApp({ serverId, onOpenTerminal }: { serverId: string | null; onOpenTerminal: () => void }) {
   const [info, setInfo] = useState<MCPInfo | null>(null);
-  const [tab, setTab] = useState<'gemini' | 'opencode' | 'tools'>('gemini');
+  const [tab, setTab] = useState<'gemini' | 'opencode' | 'tools' | 'sandbox'>('gemini');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -46,22 +47,29 @@ export function MCPApp({ onOpenTerminal }: { onOpenTerminal: () => void }) {
           { id: 'gemini', label: 'Gemini CLI' },
           { id: 'opencode', label: 'OpenCode CLI' },
           { id: 'tools', label: `MCP Tools (${info.tools.length})` },
+          { id: 'sandbox', label: 'Docker Sandbox' },
         ].map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id as 'gemini' | 'opencode' | 'tools')}
-            className={`px-3 py-1.5 rounded-t-lg font-medium transition ${
+            onClick={() => setTab(t.id as 'gemini' | 'opencode' | 'tools' | 'sandbox')}
+            className={`px-3 py-1.5 rounded-t-lg font-medium transition inline-flex items-center gap-1.5 ${
               tab === t.id
                 ? 'bg-[#0b111e] text-[#6ea8fe] border-t border-x border-[#367bf0]/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
+            {t.id === 'sandbox' && <Container className="w-3.5 h-3.5 text-cyan-400" />}
             {t.label}
           </button>
         ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-3 bg-[#0b111e]">
+      {tab === 'sandbox' ? (
+        <div className="flex-1 min-h-0">
+          <DockerSandboxApp serverId={serverId} />
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto p-3 space-y-3 bg-[#0b111e]">
         {tab === 'tools' ? (
           <div className="divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950/60">
             {info.tools.map((tool) => (
@@ -120,7 +128,8 @@ export function MCPApp({ onOpenTerminal }: { onOpenTerminal: () => void }) {
             </div>
           </>
         )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

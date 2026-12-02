@@ -28,6 +28,7 @@ import { AllServersApp } from './apps/AllServersApp';
 import { TaskManagerApp } from './apps/TaskManagerApp';
 import { VSCodeApp } from './apps/VSCodeApp';
 import { NotepadApp } from './apps/NotepadApp';
+import { DockerSandboxApp } from './apps/DockerSandboxApp';
 import type { AppId, HelpTopic, OSWindow, ServerOverview, ServerProfile, SplitZone } from './types';
 
 interface SavedSession {
@@ -363,11 +364,17 @@ export default function App() {
     if (win.appId === 'vscode') {
       return <VSCodeApp serverId={activeServer?.connected ? activeServer.id : null} />;
     }
+    if (win.appId === 'vscodeweb') {
+      return <BrowserApp serverId={activeServer?.connected ? activeServer.id : null} initialUrl="https://vscode.dev/" />;
+    }
     if (win.appId === 'notepad') {
       return <NotepadApp serverId={activeServer?.connected ? activeServer.id : null} />;
     }
     if (win.appId === 'mcp') {
-      return <MCPApp onOpenTerminal={() => openApp('terminal')} />;
+      return <MCPApp serverId={activeServer?.connected ? activeServer.id : null} onOpenTerminal={() => openApp('terminal')} />;
+    }
+    if (win.appId === 'dockersandbox') {
+      return <DockerSandboxApp serverId={activeServer?.connected ? activeServer.id : null} />;
     }
     if (!activeServer || !activeServer.connected) {
       return <div className="p-6 text-xs text-slate-400">Connect to a server to use this app.</div>;

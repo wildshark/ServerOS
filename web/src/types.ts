@@ -149,8 +149,10 @@ export type AppId =
   | 'packages'
   | 'git'
   | 'vscode'
+  | 'vscodeweb'
   | 'notepad'
   | 'mcp'
+  | 'dockersandbox'
   | 's3';
 
 export interface S3Profile {
@@ -181,6 +183,46 @@ export interface MCPInfo {
   tools: { name: string; description: string }[];
   geminiCli: { configPath: string; command: string; snippet: Record<string, unknown> };
   opencodeCli: { configPath: string; command: string; snippet: Record<string, unknown> };
+}
+
+export interface SandboxCLIInfo {
+  id: string;
+  name: string;
+  package: string;
+  binary: string;
+  containerName: string;
+  installed: boolean;
+  running: boolean;
+  validated: boolean;
+  version?: string;
+}
+
+export interface SandboxStatus {
+  target: 'vps' | 'windows';
+  platform: string;
+  dockerInstalled: boolean;
+  dockerRunning: boolean;
+  dockerVersion?: string;
+  desktopDetected?: boolean;
+  sandboxExists: boolean;
+  networkReady: boolean;
+  volumeReady: boolean;
+  clis: SandboxCLIInfo[];
+  checkedAt: string;
+}
+
+export interface SandboxJob {
+  id: string;
+  target: string;
+  action: string;
+  cli?: string;
+  status: 'running' | 'success' | 'failed';
+  step: string;
+  progress: number;
+  logs: string[];
+  error?: string;
+  startedAt: string;
+  endedAt?: string;
 }
 
 export type SplitZone = 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';

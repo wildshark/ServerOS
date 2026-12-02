@@ -10,6 +10,8 @@ import type {
   PortEntry,
   S3Object,
   S3Profile,
+  SandboxJob,
+  SandboxStatus,
   SecuritySummary,
   ServerOverview,
   ServerProfile,
@@ -52,6 +54,16 @@ export const api = {
       body: JSON.stringify({ url }),
     }),
   mcpInfo: () => request<MCPInfo>('/api/mcp/info'),
+  sandboxStatus: (target: 'vps' | 'windows', serverId?: string | null) =>
+    request<SandboxStatus>(
+      `/api/sandbox/status?target=${encodeURIComponent(target)}${serverId ? `&serverId=${encodeURIComponent(serverId)}` : ''}`
+    ),
+  startSandboxJob: (payload: { target: 'vps' | 'windows'; serverId?: string | null; action: string; cli?: string }) =>
+    request<SandboxJob>('/api/sandbox/jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getSandboxJob: (jobId: string) => request<SandboxJob>(`/api/sandbox/jobs/${encodeURIComponent(jobId)}`),
   listServers: () => request<ServerProfile[]>('/api/servers'),
   saveServer: (payload: Record<string, unknown>) =>
     request<ServerProfile>('/api/servers', { method: 'POST', body: JSON.stringify(payload) }),

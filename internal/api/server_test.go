@@ -143,6 +143,18 @@ func TestAPIWorkflowAndSecurity(t *testing.T) {
 		t.Fatalf("expected 400 for invalid tunnel port, got %d", rec.Code)
 	}
 
+	// 5c. Docker Sandbox status & job launch on demo VPS
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/sandbox/status?target=vps&serverId=srv-demo-prod", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"zuno-cli-claude"`) {
+		t.Fatalf("sandbox/status failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/sandbox/jobs", strings.NewReader(`{"target":"vps","serverId":"srv-demo-prod","action":"setup_sandbox"}`)))
+	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"sbx-`) {
+		t.Fatalf("sandbox/jobs POST failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
 	// 6. Browser SSH Tunnel Proxy (loopback allowed, SSRF blocked)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/servers/srv-demo-prod/browser/proxy?target=http://127.0.0.1:8080/", nil))

@@ -30,6 +30,7 @@ import (
 type Server struct {
 	manager        *sshcore.Manager
 	s3             *s3store.Store
+	sandboxJobs    *modules.SandboxJobManager
 	allowedOrigins []string
 	upgrader       websocket.Upgrader
 }
@@ -39,6 +40,7 @@ func NewServer(manager *sshcore.Manager, s3 *s3store.Store, allowedOrigins []str
 	s := &Server{
 		manager:        manager,
 		s3:             s3,
+		sandboxJobs:    modules.NewSandboxJobManager(),
 		allowedOrigins: allowedOrigins,
 	}
 	s.upgrader = websocket.Upgrader{
@@ -56,6 +58,9 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/browser/status", s.handleBrowserStatus)
 	mux.HandleFunc("/api/browser/open-external", s.handleBrowserOpenExternal)
 	mux.HandleFunc("/api/browser/ws", s.handleBrowserWS)
+	mux.HandleFunc("/api/sandbox/status", s.handleSandboxStatus)
+	mux.HandleFunc("/api/sandbox/jobs", s.handleSandboxJobs)
+	mux.HandleFunc("/api/sandbox/jobs/", s.handleSandboxJobByID)
 	mux.HandleFunc("/api/servers", s.handleServers)
 	mux.HandleFunc("/api/servers/", s.handleServerSubroutes)
 	mux.HandleFunc("/api/s3/profiles", s.handleS3Profiles)
@@ -776,6 +781,92 @@ func (s *Server) handleBrowserWS(w http.ResponseWriter, r *http.Request) {
 	}
 	cancel()
 	<-done
+}
+
+func (s *Server) resolveSandboxRunner(target, serverID string) (modules.SandboxRunner, error) {
+	switch target {
+	case "windows":
+		return modules.NewWindowsSandboxRunner(), nil
+	case "", "vps":
+		if strings.TrimSpace(serverID) == "" {
+			return nil, errors.New("serverId is required for VPS Docker Sandbox")
+		}
+		sess, err := s.manager.GetSession(serverID)
+		if err != nil {
+			return nil, err
+		}
+		return modules.NewVPSSandboxRunner(sess), nil
+	default:
+		return nil, errors.New("invalid target: allowed vps or windows")
+	}
+}
+
+func (s *Server) handleSandboxStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	target := r.URL.Query().Get("target")
+	serverID := r.URL.Query().Get("serverId")
+	runner, err := s.resolveSandboxRunner(target, serverID)
+	if err != nil {
+		writeErr(w, http.StatusPreconditionFailed, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	st, err := modules.GetSandboxStatus(ctx, runner)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (s *Server) handleSandboxJobs(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var body struct {
+		Target   string `json:"target"`
+		ServerID string `json:"serverId"`
+		Action   string `json:"action"`
+		CLI      string `json:"cli"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	runner, err := s.resolveSandboxRunner(body.Target, body.ServerID)
+	if err != nil {
+		writeErr(w, http.StatusPreconditionFailed, err.Error())
+		return
+	}
+	job, err := s.sandboxJobs.StartJob(runner, body.Action, body.CLI)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, job)
+}
+
+func (s *Server) handleSandboxJobByID(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/api/sandbox/jobs/")
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "missing job id")
+		return
+	}
+	job, ok := s.sandboxJobs.Get(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "sandbox job not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, job)
 }
 
 func (s *Server) handleS3Profiles(w http.ResponseWriter, r *http.Request) {

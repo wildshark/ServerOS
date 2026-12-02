@@ -178,6 +178,11 @@ classDiagram
         +HandleClientMsg(msg)
         +OpenExternalWindow(url) error
     }
+    class DockerSandboxModule {
+        +GetSandboxStatus(ctx, runner) SandboxStatus
+        +StartJob(runner, action, cli) SandboxJob
+        +Get(jobId) SandboxJob
+    }
     class Manager {
         -sessions map~string,Session~
         -store *ProfileStore
