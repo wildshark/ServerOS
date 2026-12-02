@@ -258,11 +258,8 @@ export default function App() {
   const openApp = (appId: AppId, props?: Record<string, string>) => {
     const existing = windows.find((w) => w.appId === appId && w.workspace === workspace && !props);
     if (existing) {
-      setWindows((prev) =>
-        prev.map((w) => (w.id === existing.id ? { ...w, minimized: false, zIndex: nextZ } : w))
-      );
-      setFocusedId(existing.id);
-      setNextZ((z) => z + 1);
+      focusWin(existing.id);
+      setSpotlightOpen(false);
       return;
     }
     const meta = APP_MAP[appId];
@@ -736,7 +733,7 @@ export default function App() {
             const r = getSnapRect(snapPreview, taskbar);
             return { left: r.x, top: r.y, width: r.width, height: r.height };
           })()}
-          className="fixed z-30 rounded-xl border-2 border-[#367bf0] bg-[#367bf0]/15 backdrop-blur-sm pointer-events-none transition-all duration-100"
+          className="fixed z-[5400] rounded-xl border-2 border-[#367bf0] bg-[#367bf0]/15 backdrop-blur-sm pointer-events-none transition-all duration-100"
         />
       )}
 
@@ -927,7 +924,7 @@ export default function App() {
       {iconCtxMenu && (
         <div
           style={{ left: iconCtxMenu.x, top: iconCtxMenu.y }}
-          className="fixed z-50 w-48 rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl py-1 text-xs"
+          className="fixed z-[9600] w-48 rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl py-1 text-xs"
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -956,7 +953,7 @@ export default function App() {
       {ctxMenu && (
         <div
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
-          className="fixed z-50 w-56 rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl py-1 text-xs"
+          className="fixed z-[9600] w-56 rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl py-1 text-xs"
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -1062,7 +1059,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed bottom-4 right-4 z-[70] px-3 py-2 rounded-lg bg-[#0b111e]/95 border border-[#367bf0]/50 text-xs text-slate-100 shadow-xl pointer-events-none">
+        <div className="fixed bottom-4 right-4 z-[9800] px-3 py-2 rounded-lg bg-[#0b111e]/95 border border-[#367bf0]/50 text-xs text-slate-100 shadow-xl pointer-events-none">
           {toast}
         </div>
       )}

@@ -20,11 +20,11 @@ export function KaliDragonLogo({ className = 'w-5 h-5' }: { className?: string }
 }
 
 const KALI_CATEGORIES: { id: string; label: string; apps: AppId[] }[] = [
-  { id: '01', label: '01 · Shell & Files', apps: ['terminal', 'files', 'notepad'] },
+  { id: '01', label: '01 · Shell & Files', apps: ['terminal', 'files', 'notepad', 'packages'] },
   { id: '02', label: '02 · Services & Docker', apps: ['services', 'docker', 'cron'] },
   { id: '03', label: '03 · Network & Web', apps: ['ports', 'browser', 'nginx'] },
   { id: '04', label: '04 · Security & Forensics', apps: ['security', 'sshkeys', 'logs'] },
-  { id: '05', label: '05 · System & Dev', apps: ['servers', 'tasks', 'vscode', 'vscodeweb', 'disk', 's3', 'packages', 'git'] },
+  { id: '05', label: '05 · System & Dev', apps: ['servers', 'tasks', 'vscode', 'vscodeweb', 'disk', 's3', 'git'] },
   { id: '06', label: '06 · MCP & AI CLIs', apps: ['mcp', 'dockersandbox'] },
 ];
 

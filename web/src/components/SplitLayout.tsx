@@ -188,7 +188,7 @@ export function SplitDividers({ windows, workspace, onUpdateWindows }: DividerPr
           onPointerUp={onPointerUp}
           title="Drag left or right to resize split windows"
           style={{ left: hSplitX - 4, top: hSplitTop, height: Math.max(40, hSplitBottom - hSplitTop) }}
-          className="fixed w-2 z-40 cursor-ew-resize group flex items-center justify-center"
+          className="fixed w-2 z-[5500] cursor-ew-resize group flex items-center justify-center"
         >
           <div className="w-0.5 h-12 rounded-full bg-[#367bf0]/40 group-hover:bg-[#367bf0] transition-colors" />
         </div>
@@ -205,7 +205,7 @@ export function SplitDividers({ windows, workspace, onUpdateWindows }: DividerPr
             top: topLeft[0].y + topLeft[0].height - 4,
             width: topLeft[0].width,
           }}
-          className="fixed h-2 z-40 cursor-ns-resize group flex items-center justify-center"
+          className="fixed h-2 z-[5500] cursor-ns-resize group flex items-center justify-center"
         >
           <div className="h-0.5 w-12 rounded-full bg-[#367bf0]/40 group-hover:bg-[#367bf0] transition-colors" />
         </div>
@@ -222,7 +222,7 @@ export function SplitDividers({ windows, workspace, onUpdateWindows }: DividerPr
             top: topRight[0].y + topRight[0].height - 4,
             width: topRight[0].width,
           }}
-          className="fixed h-2 z-40 cursor-ns-resize group flex items-center justify-center"
+          className="fixed h-2 z-[5500] cursor-ns-resize group flex items-center justify-center"
         >
           <div className="h-0.5 w-12 rounded-full bg-[#367bf0]/40 group-hover:bg-[#367bf0] transition-colors" />
         </div>

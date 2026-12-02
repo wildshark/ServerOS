@@ -136,7 +136,7 @@ export function ClipboardContextMenu({
     <div
       style={{ left: state.x, top: state.y }}
       onClick={(e) => e.stopPropagation()}
-      className="fixed z-[60] w-48 rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl p-1.5 text-xs space-y-0.5"
+      className="fixed z-[9650] w-48 rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl p-1.5 text-xs space-y-0.5"
     >
       <button
         disabled={!hasSelection}

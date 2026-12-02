@@ -105,7 +105,7 @@ export function ServerModal({ initialProfile, onClose, onConnected, onSaved }: P
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[9600] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden text-xs">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950">
           <h2 className="text-sm font-semibold text-amber-300">
