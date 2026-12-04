@@ -10,6 +10,12 @@ import { SplitDividers, detectSnapZone, getSnapRect } from './components/SplitLa
 import { ServerModal } from './components/ServerModal';
 import { DesktopUploads, UPLOADS_DIR } from './components/DesktopUploads';
 import {
+  NotificationBellButton,
+  NotificationCenterDrawer,
+  NotificationPopups,
+  useNotificationCenter,
+} from './components/NotificationCenter';
+import {
   DEFAULT_TASKBAR,
   DEFAULT_WALLPAPER,
   WallpaperModal,
@@ -96,7 +102,9 @@ export default function App() {
   const [helpTopic, setHelpTopic] = useState<HelpTopic | null>(null);
   const [snapPreview, setSnapPreview] = useState<SplitZone | null>(null);
   const [clipMenu, setClipMenu] = useState<ClipboardMenuState | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const nc = useNotificationCenter();
+  const seenTrafficAlertsRef = useRef<Set<string>>(new Set());
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [spotlightQuery, setSpotlightQuery] = useState('');
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
@@ -219,17 +227,37 @@ export default function App() {
   }, [persistSession, windows, workspace, nextZ, focusedId, activeId]);
 
   const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2000);
+    nc.notify({
+      title: 'Zuno',
+      message: msg,
+      level: /fail|error|denied/i.test(msg) ? 'error' : 'info',
+      category: 'action',
+    });
   };
 
   useEffect(() => {
-    const onNotify = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ message?: string }>).detail;
-      if (detail?.message) showToast(detail.message);
+    const checkTraffic = async () => {
+      try {
+        const snap = await api.trafficSnapshot();
+        (snap.alerts || []).forEach((al) => {
+          if (!al.acknowledged && !seenTrafficAlertsRef.current.has(al.id)) {
+            seenTrafficAlertsRef.current.add(al.id);
+            nc.notify({
+              title: `Traffic Alert · ${al.category}`,
+              message: `${al.method} ${al.target} (${al.sourceIp}) — ${al.description}`,
+              level: al.severity === 'critical' || al.severity === 'high' ? 'error' : 'warning',
+              category: 'traffic',
+              groupKey: `traffic:${al.category}`,
+            });
+          }
+        });
+      } catch {
+        // ignore background poll errors
+      }
     };
-    window.addEventListener('zuno:notify', onNotify);
-    return () => window.removeEventListener('zuno:notify', onNotify);
+    const t = window.setInterval(() => void checkTraffic(), 15000);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -246,6 +274,7 @@ export default function App() {
       if (e.key === 'Escape') {
         setSpotlightOpen(false);
         setKaliMenuOpen(false);
+        setNotifOpen(false);
         setHelpTopic(null);
         setClipMenu(null);
         setCtxMenu(null);
@@ -618,6 +647,13 @@ export default function App() {
             <Search className="w-3 h-3" />
             <kbd className="text-[10px] text-slate-500">^K</kbd>
           </button>
+          <NotificationBellButton
+            unreadCount={nc.unreadCount}
+            hasAlert={nc.hasUnreadAlert}
+            doNotDisturb={nc.settings.doNotDisturb}
+            open={notifOpen}
+            onClick={() => setNotifOpen((v) => !v)}
+          />
           <span className="font-mono text-slate-200 pl-1">{clock}</span>
         </div>
       </header>
@@ -1091,10 +1127,25 @@ export default function App() {
         />
       )}
 
-      {toast && (
-        <div className="fixed bottom-4 right-4 z-[9800] px-3 py-2 rounded-lg bg-[#0b111e]/95 border border-[#367bf0]/50 text-xs text-slate-100 shadow-xl pointer-events-none">
-          {toast}
-        </div>
+      <NotificationPopups
+        popups={nc.popups}
+        onDismiss={nc.dismissPopup}
+        onPause={nc.pausePopup}
+        onResume={nc.resumePopup}
+        onOpenCenter={() => setNotifOpen(true)}
+      />
+
+      {notifOpen && (
+        <NotificationCenterDrawer
+          history={nc.history}
+          settings={nc.settings}
+          onUpdateSettings={nc.updateSettings}
+          onMarkRead={nc.markRead}
+          onMarkAllRead={nc.markAllRead}
+          onRemove={nc.removeHistory}
+          onClearAll={nc.clearHistory}
+          onClose={() => setNotifOpen(false)}
+        />
       )}
 
       {wallpaperOpen && (

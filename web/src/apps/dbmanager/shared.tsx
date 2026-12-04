@@ -2,9 +2,13 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Loader2, ShieldAlert, X } from 'lucide-react';
 import type { DBConnectionProfile, DBSchemaSnapshot } from '../../types';
 
-/** Zuno-wide notification bus (rendered as a toast by the desktop shell). */
-export function notify(message: string, level: 'success' | 'error' | 'info' = 'info') {
-  window.dispatchEvent(new CustomEvent('zuno:notify', { detail: { message, level } }));
+/** Zuno-wide notification bus (rendered as a top-right pop-up and logged in Notification Center). */
+export function notify(message: string, level: 'success' | 'error' | 'warning' | 'info' = 'info') {
+  window.dispatchEvent(
+    new CustomEvent('zuno:notify', {
+      detail: { title: 'Zuno DB Manager', message, level, category: 'database' },
+    })
+  );
 }
 
 export function formatBytes(n: number): string {
