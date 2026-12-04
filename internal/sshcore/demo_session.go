@@ -82,6 +82,8 @@ func NewDemoSession(profile ServerProfile) *DemoSession {
 			"/var/log":                              {isDir: true, mode: "drwxr-xr-x", modTime: now},
 			"/var/log/syslog":                       {mode: "-rw-r-----", modTime: now, content: []byte("Nov 29 09:30:01 prod-eu-01 systemd[1]: Started Zuno Telemetry.\nNov 29 09:35:12 prod-eu-01 sshd[4120]: Accepted publickey for ubuntu from 10.24.1.8 port 55210\n")},
 			"/home":                                 {isDir: true, mode: "drwxr-xr-x", modTime: now},
+			"/root":                                 {isDir: true, mode: "drwx------", modTime: now},
+			"/root/uploads":                         {isDir: true, mode: "drwxr-xr-x", modTime: now},
 			"/home/ubuntu":                          {isDir: true, mode: "drwxr-xr-x", modTime: now},
 			"/home/ubuntu/.ssh":                     {isDir: true, mode: "drwx------", modTime: now},
 			"/home/ubuntu/.ssh/authorized_keys":     {mode: "-rw-------", modTime: now, content: []byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockProdAdminKeyForDemoMode admin@workstation\n")},
@@ -565,6 +567,36 @@ func (d *DemoSession) SFTPList(p string) ([]FileEntry, error) {
 	return out, nil
 }
 
+func (d *DemoSession) ensureParentsLocked(clean string) {
+	now := time.Now().UTC()
+	for dir := path.Dir(clean); dir != "/" && dir != "."; dir = path.Dir(dir) {
+		if _, exists := d.files[dir]; !exists {
+			d.files[dir] = &demoFile{isDir: true, mode: "drwxr-xr-x", modTime: now}
+		}
+	}
+}
+
+func (d *DemoSession) SFTPStat(p string) (FileEntry, error) {
+	clean, err := security.ValidatePOSIXPath(p)
+	if err != nil {
+		return FileEntry{}, err
+	}
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	f, ok := d.files[clean]
+	if !ok {
+		return FileEntry{}, errors.New("path not found")
+	}
+	return FileEntry{
+		Name:    path.Base(clean),
+		Path:    clean,
+		IsDir:   f.isDir,
+		Size:    int64(len(f.content)),
+		Mode:    f.mode,
+		ModTime: f.modTime,
+	}, nil
+}
+
 func (d *DemoSession) SFTPRead(p string) ([]byte, error) {
 	clean, err := security.ValidatePOSIXPath(p)
 	if err != nil {
@@ -586,6 +618,7 @@ func (d *DemoSession) SFTPWrite(p string, data []byte) error {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.ensureParentsLocked(clean)
 	d.files[clean] = &demoFile{
 		isDir:   false,
 		content: append([]byte(nil), data...),
@@ -595,6 +628,47 @@ func (d *DemoSession) SFTPWrite(p string, data []byte) error {
 	return nil
 }
 
+func (d *DemoSession) SFTPUploadStream(p string, r io.Reader) (int64, error) {
+	clean, err := security.ValidatePOSIXPath(p)
+	if err != nil {
+		return 0, err
+	}
+	// Cap demo in-memory upload per file at 256 MB to protect host RAM while supporting large demo tests
+	data, err := io.ReadAll(io.LimitReader(r, 256<<20))
+	if err != nil {
+		return 0, err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.ensureParentsLocked(clean)
+	d.files[clean] = &demoFile{
+		isDir:   false,
+		content: data,
+		mode:    "-rw-r--r--",
+		modTime: time.Now().UTC(),
+	}
+	return int64(len(data)), nil
+}
+
+func (d *DemoSession) SFTPDownloadStream(p string, w io.Writer) (int64, error) {
+	clean, err := security.ValidatePOSIXPath(p)
+	if err != nil {
+		return 0, err
+	}
+	d.mu.RLock()
+	f, ok := d.files[clean]
+	var data []byte
+	if ok && !f.isDir {
+		data = f.content
+	}
+	d.mu.RUnlock()
+	if !ok || f.isDir {
+		return 0, errors.New("file not found")
+	}
+	n, err := w.Write(data)
+	return int64(n), err
+}
+
 func (d *DemoSession) SFTPMkdir(p string) error {
 	clean, err := security.ValidatePOSIXPath(p)
 	if err != nil {
@@ -602,7 +676,48 @@ func (d *DemoSession) SFTPMkdir(p string) error {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.ensureParentsLocked(clean)
 	d.files[clean] = &demoFile{isDir: true, mode: "drwxr-xr-x", modTime: time.Now().UTC()}
+	return nil
+}
+
+func (d *DemoSession) SFTPRename(oldPath, newPath string) error {
+	cleanOld, err := security.ValidatePOSIXPath(oldPath)
+	if err != nil {
+		return err
+	}
+	cleanNew, err := security.ValidatePOSIXPath(newPath)
+	if err != nil {
+		return err
+	}
+	if cleanOld == "/" || cleanNew == "/" {
+		return errors.New("refusing to rename root")
+	}
+	if cleanNew == cleanOld {
+		return nil
+	}
+	if strings.HasPrefix(cleanNew, cleanOld+"/") {
+		return errors.New("cannot move a directory into itself")
+	}
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	orig, ok := d.files[cleanOld]
+	if !ok {
+		return errors.New("source path not found")
+	}
+	d.ensureParentsLocked(cleanNew)
+	d.files[cleanNew] = orig
+	delete(d.files, cleanOld)
+
+	prefix := cleanOld + "/"
+	for k, v := range d.files {
+		if strings.HasPrefix(k, prefix) {
+			rel := strings.TrimPrefix(k, prefix)
+			d.files[path.Join(cleanNew, rel)] = v
+			delete(d.files, k)
+		}
+	}
 	return nil
 }
 
@@ -617,6 +732,12 @@ func (d *DemoSession) SFTPRemove(p string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	delete(d.files, clean)
+	prefix := clean + "/"
+	for k := range d.files {
+		if strings.HasPrefix(k, prefix) {
+			delete(d.files, k)
+		}
+	}
 	return nil
 }
 

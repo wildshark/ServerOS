@@ -10,6 +10,7 @@
 *.exe
 *.exe~
 *.tsbuildinfo
+*.zip
 web/node_modules/
 web/dist/
 internal/ui/dist/

@@ -103,6 +103,7 @@ flowchart LR
     Admin --> UC7[Tunnel Remote Web Apps in Browser]
     Admin --> UC8[Audit Login Security & SSH Keys]
     Admin --> UC9[Manage Packages, Nginx & Git]
+    Admin --> UC10[Administer MySQL, MariaDB, PostgreSQL & SQLite via Zuno DB Manager]
                 </div>
             </div>
         </div>
@@ -149,8 +150,12 @@ classDiagram
         +Exec(ctx, cmd) ExecResult
         +StartPTY(cols, rows) PTYSession
         +SFTPList(path) []FileEntry
+        +SFTPStat(path) FileEntry
         +SFTPRead(path) []byte
         +SFTPWrite(path, data) error
+        +SFTPUploadStream(path, r) int64
+        +SFTPDownloadStream(path, w) int64
+        +SFTPRename(oldPath, newPath) error
         +DialTunnel(addr) net.Conn
         +Close() error
     }

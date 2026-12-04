@@ -59,6 +59,9 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
+	if rt.DB != nil {
+		rt.DB.Close()
+	}
 	rt.Manager.CloseAll()
 }
 

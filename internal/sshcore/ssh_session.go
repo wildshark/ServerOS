@@ -261,6 +261,25 @@ func (s *SSHSession) SFTPList(p string) ([]FileEntry, error) {
 	return entries, nil
 }
 
+func (s *SSHSession) SFTPStat(p string) (FileEntry, error) {
+	clean, err := security.ValidatePOSIXPath(p)
+	if err != nil {
+		return FileEntry{}, err
+	}
+	info, err := s.sftpCli.Stat(clean)
+	if err != nil {
+		return FileEntry{}, err
+	}
+	return FileEntry{
+		Name:    info.Name(),
+		Path:    clean,
+		IsDir:   info.IsDir(),
+		Size:    info.Size(),
+		Mode:    info.Mode().String(),
+		ModTime: info.ModTime(),
+	}, nil
+}
+
 func (s *SSHSession) SFTPRead(p string) ([]byte, error) {
 	clean, err := security.ValidatePOSIXPath(p)
 	if err != nil {
@@ -280,6 +299,9 @@ func (s *SSHSession) SFTPWrite(p string, data []byte) error {
 	if err != nil {
 		return err
 	}
+	if dir := path.Dir(clean); dir != "/" && dir != "." {
+		_ = s.sftpCli.MkdirAll(dir)
+	}
 	f, err := s.sftpCli.Create(clean)
 	if err != nil {
 		return err
@@ -289,12 +311,68 @@ func (s *SSHSession) SFTPWrite(p string, data []byte) error {
 	return err
 }
 
+func (s *SSHSession) SFTPUploadStream(p string, r io.Reader) (int64, error) {
+	clean, err := security.ValidatePOSIXPath(p)
+	if err != nil {
+		return 0, err
+	}
+	if dir := path.Dir(clean); dir != "/" && dir != "." {
+		if err := s.sftpCli.MkdirAll(dir); err != nil {
+			return 0, err
+		}
+	}
+	f, err := s.sftpCli.Create(clean)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	buf := make([]byte, 256*1024)
+	return io.CopyBuffer(f, r, buf)
+}
+
+func (s *SSHSession) SFTPDownloadStream(p string, w io.Writer) (int64, error) {
+	clean, err := security.ValidatePOSIXPath(p)
+	if err != nil {
+		return 0, err
+	}
+	f, err := s.sftpCli.Open(clean)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	buf := make([]byte, 256*1024)
+	return io.CopyBuffer(w, f, buf)
+}
+
 func (s *SSHSession) SFTPMkdir(p string) error {
 	clean, err := security.ValidatePOSIXPath(p)
 	if err != nil {
 		return err
 	}
 	return s.sftpCli.MkdirAll(clean)
+}
+
+func (s *SSHSession) SFTPRename(oldPath, newPath string) error {
+	cleanOld, err := security.ValidatePOSIXPath(oldPath)
+	if err != nil {
+		return err
+	}
+	cleanNew, err := security.ValidatePOSIXPath(newPath)
+	if err != nil {
+		return err
+	}
+	if cleanOld == "/" || cleanNew == "/" {
+		return errors.New("refusing to rename root directory")
+	}
+	if dir := path.Dir(cleanNew); dir != "/" && dir != "." {
+		if err := s.sftpCli.MkdirAll(dir); err != nil {
+			return err
+		}
+	}
+	if err := s.sftpCli.PosixRename(cleanOld, cleanNew); err != nil {
+		return s.sftpCli.Rename(cleanOld, cleanNew)
+	}
+	return nil
 }
 
 func (s *SSHSession) SFTPRemove(p string) error {

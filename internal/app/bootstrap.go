@@ -6,6 +6,7 @@ import (
 
 	"zuno/internal/api"
 	"zuno/internal/config"
+	"zuno/internal/dbmanager"
 	"zuno/internal/s3store"
 	"zuno/internal/security"
 	"zuno/internal/sshcore"
@@ -18,10 +19,11 @@ type Runtime struct {
 	Config  config.Config
 	Manager *sshcore.Manager
 	S3      *s3store.Store
+	DB      *dbmanager.Manager
 	Traffic *traffic.Monitor
 }
 
-// Init initializes Vault, SSH Manager, and S3 Store from Config.
+// Init initializes Vault, SSH Manager, S3 Store, and Database Manager from Config.
 func Init(cfg config.Config) (*Runtime, error) {
 	vault, err := security.NewVault(cfg.DataDir, cfg.MasterKey)
 	if err != nil {
@@ -40,6 +42,12 @@ func Init(cfg config.Config) (*Runtime, error) {
 		return nil, fmt.Errorf("initialize S3 store: %w", err)
 	}
 
+	dbMgr, err := dbmanager.NewManager(cfg.DataDir, vault, manager, cfg.EnableDemo)
+	if err != nil {
+		manager.CloseAll()
+		return nil, fmt.Errorf("initialize database manager: %w", err)
+	}
+
 	mon := traffic.NewMonitor(cfg.DataDir)
 	s3.SetTransport(mon.WrapTransport(http.DefaultTransport))
 
@@ -47,6 +55,7 @@ func Init(cfg config.Config) (*Runtime, error) {
 		Config:  cfg,
 		Manager: manager,
 		S3:      s3,
+		DB:      dbMgr,
 		Traffic: mon,
 	}, nil
 }
@@ -57,6 +66,7 @@ func (r *Runtime) Handler(extraOrigins ...string) http.Handler {
 	origins = append(origins, extraOrigins...)
 
 	apiSrv := api.NewServer(r.Manager, r.S3, origins)
+	apiSrv.SetDBManager(r.DB)
 	apiSrv.SetTrafficMonitor(r.Traffic)
 	mux := http.NewServeMux()
 	apiSrv.Routes(mux)

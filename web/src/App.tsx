@@ -8,6 +8,7 @@ import { HelpModal } from './components/HelpModal';
 import { ClipboardContextMenu, type ClipboardMenuState } from './components/ClipboardMenu';
 import { SplitDividers, detectSnapZone, getSnapRect } from './components/SplitLayout';
 import { ServerModal } from './components/ServerModal';
+import { DesktopUploads, UPLOADS_DIR } from './components/DesktopUploads';
 import {
   DEFAULT_TASKBAR,
   DEFAULT_WALLPAPER,
@@ -30,6 +31,7 @@ import { VSCodeApp } from './apps/VSCodeApp';
 import { NotepadApp } from './apps/NotepadApp';
 import { DockerSandboxApp } from './apps/DockerSandboxApp';
 import { TrafficMonitorApp } from './apps/TrafficMonitorApp';
+import { DatabaseManagerApp } from './apps/DatabaseManagerApp';
 import type { AppId, HelpTopic, OSWindow, ServerOverview, ServerProfile, SplitZone } from './types';
 
 interface SavedSession {
@@ -222,6 +224,15 @@ export default function App() {
   };
 
   useEffect(() => {
+    const onNotify = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ message?: string }>).detail;
+      if (detail?.message) showToast(detail.message);
+    };
+    window.addEventListener('zuno:notify', onNotify);
+    return () => window.removeEventListener('zuno:notify', onNotify);
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -257,8 +268,11 @@ export default function App() {
   }, [activeServer]);
 
   const openApp = (appId: AppId, props?: Record<string, string>) => {
-    const existing = windows.find((w) => w.appId === appId && w.workspace === workspace && !props);
+    const existing = windows.find((w) => w.appId === appId && w.workspace === workspace && (!props || appId === 'files'));
     if (existing) {
+      if (props) {
+        setWindows((prev) => prev.map((w) => (w.id === existing.id ? { ...w, props } : w)));
+      }
       focusWin(existing.id);
       setSpotlightOpen(false);
       return;
@@ -342,6 +356,9 @@ export default function App() {
     if (win.appId === 's3') {
       return <S3App />;
     }
+    if (win.appId === 'dbmanager') {
+      return <DatabaseManagerApp />;
+    }
     if (win.appId === 'tasks') {
       return (
         <TaskManagerApp
@@ -385,7 +402,7 @@ export default function App() {
       case 'terminal':
         return <TerminalApp serverId={sid} />;
       case 'files':
-        return <FilesApp serverId={sid} />;
+        return <FilesApp serverId={sid} initialPath={win.props?.path} initialFile={win.props?.file} />;
       case 'services':
         return <ServicesApp serverId={sid} />;
       case 'docker':
@@ -713,6 +730,18 @@ export default function App() {
             </div>
           );
         })}
+
+        <DesktopUploads
+          serverId={activeServer?.connected ? activeServer.id : null}
+          onOpenEntry={(entry) => {
+            if (entry.isDir) {
+              openApp('files', { path: entry.path });
+            } else {
+              openApp('files', { path: UPLOADS_DIR, file: entry.path });
+            }
+          }}
+          onNotify={showToast}
+        />
 
         {activeServer && !activeServer.connected && (
           <div className="fixed bottom-20 left-6 max-w-md p-4 rounded-xl bg-[#0b111e]/90 border border-[#367bf0]/40 text-xs">

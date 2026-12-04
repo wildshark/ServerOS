@@ -1,6 +1,7 @@
 package api
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,6 +21,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"zuno/internal/browser"
+	"zuno/internal/dbmanager"
 	"zuno/internal/mcp"
 	"zuno/internal/modules"
 	"zuno/internal/s3store"
@@ -31,6 +34,7 @@ import (
 type Server struct {
 	manager        *sshcore.Manager
 	s3             *s3store.Store
+	db             *dbmanager.Manager
 	sandboxJobs    *modules.SandboxJobManager
 	traffic        *traffic.Monitor
 	allowedOrigins []string
@@ -39,9 +43,11 @@ type Server struct {
 
 // NewServer constructs an API Server.
 func NewServer(manager *sshcore.Manager, s3 *s3store.Store, allowedOrigins []string) *Server {
+	defaultDB, _ := dbmanager.NewManager("", nil, manager, true)
 	s := &Server{
 		manager:        manager,
 		s3:             s3,
+		db:             defaultDB,
 		sandboxJobs:    modules.NewSandboxJobManager(),
 		traffic:        traffic.NewMonitor(""),
 		allowedOrigins: allowedOrigins,
@@ -52,6 +58,16 @@ func NewServer(manager *sshcore.Manager, s3 *s3store.Store, allowedOrigins []str
 		},
 	}
 	return s
+}
+
+// SetDBManager attaches a persistent Zuno Database Manager instance.
+func (s *Server) SetDBManager(m *dbmanager.Manager) {
+	if m != nil {
+		if s.db != nil && s.db != m {
+			s.db.Close()
+		}
+		s.db = m
+	}
 }
 
 // SetTrafficMonitor attaches a shared persistent traffic.Monitor instance.
@@ -84,6 +100,13 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/servers/", s.handleServerSubroutes)
 	mux.HandleFunc("/api/s3/profiles", s.handleS3Profiles)
 	mux.HandleFunc("/api/s3/profiles/", s.handleS3Subroutes)
+	mux.HandleFunc("/api/db/profiles", s.handleDBProfiles)
+	mux.HandleFunc("/api/db/profiles/test", s.handleDBTestConnection)
+	mux.HandleFunc("/api/db/profiles/", s.handleDBSubroutes)
+	mux.HandleFunc("/api/db/queries", s.handleDBQueries)
+	mux.HandleFunc("/api/db/ai", s.handleDBAI)
+	mux.HandleFunc("/api/db/audit", s.handleDBAudit)
+	mux.HandleFunc("/api/db/monitor/ws", s.handleDBMonitorWS)
 }
 
 type apiResponse struct {
@@ -262,6 +285,14 @@ func (s *Server) dispatchModule(w http.ResponseWriter, r *http.Request, sess ssh
 		s.handleTunnelProxy(w, r, sess, strings.TrimPrefix(sub, "tunnel/"))
 		return
 	}
+	if sub == "files/upload" {
+		s.handleFileUpload(w, r, sess)
+		return
+	}
+	if sub == "files/download" {
+		s.handleFileDownload(w, r, sess)
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
@@ -329,6 +360,25 @@ func (s *Server) dispatchModule(w http.ResponseWriter, r *http.Request, sess ssh
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"created": true})
+
+	case "files/rename":
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var body struct {
+			OldPath string `json:"oldPath"`
+			NewPath string `json:"newPath"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		if err := sess.SFTPRename(body.OldPath, body.NewPath); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"renamed": true})
 
 	case "files/delete":
 		if r.Method != http.MethodPost {
@@ -1130,4 +1180,100 @@ func (s *Server) handleTrafficProbe(w http.ResponseWriter, r *http.Request) {
 		"durationMs": time.Since(start).Milliseconds(),
 		"bytes":      len(respBytes),
 	})
+}
+
+func sanitizeDispositionName(name string) string {
+	replacer := strings.NewReplacer(`"`, "", `\`, "_", "\r", "", "\n", "")
+	clean := strings.TrimSpace(replacer.Replace(name))
+	if clean == "" || clean == "/" || clean == "." {
+		return "download"
+	}
+	return clean
+}
+
+func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request, sess sshcore.Session) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	rawPath := r.URL.Query().Get("path")
+	clean, err := security.ValidatePOSIXPath(rawPath)
+	if err != nil || clean == "/" {
+		writeErr(w, http.StatusBadRequest, "invalid upload destination path")
+		return
+	}
+	written, err := sess.SFTPUploadStream(clean, r.Body)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path": clean,
+		"size": written,
+	})
+}
+
+func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request, sess sshcore.Session) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	rawPath := r.URL.Query().Get("path")
+	entry, err := sess.SFTPStat(rawPath)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+
+	if !entry.IsDir {
+		fname := sanitizeDispositionName(entry.Name)
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, fname))
+		if entry.Size > 0 {
+			w.Header().Set("Content-Length", strconv.FormatInt(entry.Size, 10))
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = sess.SFTPDownloadStream(entry.Path, w)
+		return
+	}
+
+	// Stream directory as a ZIP archive preserving relative folder hierarchy
+	zipName := sanitizeDispositionName(entry.Name) + ".zip"
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, zipName))
+	w.WriteHeader(http.StatusOK)
+
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+
+	var walkDir func(currPath, relPrefix string, depth int)
+	walkDir = func(currPath, relPrefix string, depth int) {
+		if depth > 16 {
+			return
+		}
+		children, err := sess.SFTPList(currPath)
+		if err != nil {
+			return
+		}
+		if len(children) == 0 && relPrefix != "" {
+			_, _ = zw.Create(relPrefix + "/")
+			return
+		}
+		for _, ch := range children {
+			rel := ch.Name
+			if relPrefix != "" {
+				rel = path.Join(relPrefix, ch.Name)
+			}
+			if ch.IsDir {
+				walkDir(ch.Path, rel, depth+1)
+				continue
+			}
+			fw, err := zw.Create(rel)
+			if err != nil {
+				continue
+			}
+			_, _ = sess.SFTPDownloadStream(ch.Path, fw)
+		}
+	}
+	walkDir(entry.Path, entry.Name, 0)
 }

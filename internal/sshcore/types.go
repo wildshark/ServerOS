@@ -2,6 +2,7 @@ package sshcore
 
 import (
 	"context"
+	"io"
 	"net"
 	"time"
 )
@@ -96,9 +97,13 @@ type Session interface {
 	Exec(ctx context.Context, cmd string) (ExecResult, error)
 	StartPTY(cols, rows int) (PTYSession, error)
 	SFTPList(path string) ([]FileEntry, error)
+	SFTPStat(path string) (FileEntry, error)
 	SFTPRead(path string) ([]byte, error)
 	SFTPWrite(path string, data []byte) error
+	SFTPUploadStream(path string, r io.Reader) (int64, error)
+	SFTPDownloadStream(path string, w io.Writer) (int64, error)
 	SFTPMkdir(path string) error
+	SFTPRename(oldPath, newPath string) error
 	SFTPRemove(path string) error
 	DialTunnel(addr string) (net.Conn, error)
 	Close() error

@@ -43,18 +43,19 @@ You can run Zuno as a **standalone native Windows desktop application** (`zuno-d
 13. **Packages** — Search installed packages across `dpkg`, `rpm`, and `apk`.
 14. **Git** — Inspect remote repository status, branch, commit, and run `fetch` / `pull`.
 15. **S3 Storage** — Browse, preview, edit, upload, and delete objects across AWS S3, MinIO, Cloudflare R2, DigitalOcean Spaces, and Demo S3 using AWS SigV4 + AES-256-GCM encrypted profiles.
-16. **MCP & AI CLIs** — Built-in `stdio` JSON-RPC 2.0 MCP server (`zuno mcp`) and config generator (`zuno cli-config`) for **Gemini CLI** and **OpenCode CLI**.
+16. **MCP & AI CLIs** — Built-in `stdio` JSON-RPC 2.0 MCP server (`zuno mcp`) and config generator (`zuno cli-config`) for **Gemini CLI** and **OpenCode CLI**, plus **Docker Sandbox** container management.
+17. **Zuno Database Manager** — Enterprise GUI database IDE for **MySQL, MariaDB, PostgreSQL, and SQLite** featuring environment-grouped SSL/SSH-tunneled connections, Explorer tree, Table Designer, spreadsheet Data Grid, Monaco SQL Query Studio with `EXPLAIN` plans, Visual ERD Designer (PNG/SVG/PDF export), User/Privilege RBAC (Global/DB/Table/Column), multi-format Import/Export (SQL/CSV/XLSX/JSON/XML/PDF), queued/scheduled compressed backups & Restore Wizard, real-time WebSocket monitoring, Zuno AI SQL Assistant, and MFA + audit trails.
 
 ### Kali Desktop OS Experience
 - **Kali Xfce-Style Panel & Whisker Menu:** Categorized **Applications** launcher, 4 virtual workspaces (`1 | 2 | 3 | 4`), active workspace window taskbar, and `Ctrl+K` Spotlight launcher.
 - **Window Manager:** Draggable, minimizable, maximizable windows with z-index focus stacking.
-- **Customizable Desktop:** Built-in Kali/Matrix/Aurora wallpapers, custom image upload/URL with dim control, drag-and-drop snap-to-grid desktop shortcuts, taskbar-to-desktop shortcut creation/removal, and configurable **Bottom / Left / Right** taskbar with **Auto-Hide**.
+- **Customizable Desktop:** Built-in Kali/Matrix/Aurora wallpapers, custom image upload/URL with dim control, drag-and-drop snap-to-grid desktop shortcuts, taskbar-to-desktop shortcut creation/removal, **drag-and-drop VPS file & folder uploads to `/root/uploads/` with live progress and desktop file/folder icons (Open, Download `.zip`, Rename, Move, Delete)**, and configurable **Bottom / Left / Right** taskbar with **Auto-Hide**.
 - **Built-in Demo Mode:** Pre-configured Demo Linux Server & Demo S3 bucket for instant offline exploration.
 
 ---
 
 ## Technology Stack
-- **Backend:** Go 1.27 (`net/http`, `golang.org/x/crypto/ssh`, `github.com/pkg/sftp`, `github.com/gorilla/websocket`, `github.com/jchv/go-webview2`)
+- **Backend:** Go 1.27 (`net/http`, `golang.org/x/crypto/ssh`, `github.com/pkg/sftp`, `github.com/gorilla/websocket`, `github.com/jchv/go-webview2`, `github.com/go-sql-driver/mysql`, `github.com/lib/pq`)
 - **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4, `@xterm/xterm`, `lucide-react`
 - **Security:** AES-256-GCM encrypted credential vault, POSIX `ShellQuote`, strict identifier allowlists, loopback-only SSH tunnel proxy, host key fingerprint verification.
 

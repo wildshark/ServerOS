@@ -725,14 +725,22 @@ func (m *Monitor) Middleware(next http.Handler) http.Handler {
 		var reqPreview []byte
 		var reqBytes int64
 		if r.Body != nil && !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-			buf, err := io.ReadAll(io.LimitReader(r.Body, maxBodyPreview))
-			if err == nil {
-				reqPreview = buf
-				reqBytes = int64(len(buf))
+			if strings.HasSuffix(p, "/files/upload") {
 				r.Body = &countingReadCloser{
-					Reader: io.MultiReader(bytes.NewReader(buf), r.Body),
+					Reader: r.Body,
 					Closer: r.Body,
 					count:  &reqBytes,
+				}
+			} else {
+				buf, err := io.ReadAll(io.LimitReader(r.Body, maxBodyPreview))
+				if err == nil {
+					reqPreview = buf
+					reqBytes = int64(len(buf))
+					r.Body = &countingReadCloser{
+						Reader: io.MultiReader(bytes.NewReader(buf), r.Body),
+						Closer: r.Body,
+						count:  &reqBytes,
+					}
 				}
 			}
 		}

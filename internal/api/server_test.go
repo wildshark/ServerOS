@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gorilla/websocket"
+
 	"zuno/internal/s3store"
 	"zuno/internal/security"
 	"zuno/internal/sshcore"
@@ -132,6 +134,28 @@ func TestAPIWorkflowAndSecurity(t *testing.T) {
 		t.Fatalf("files/read mismatch: %s", rec.Body.String())
 	}
 
+	// 5a. Streaming SFTP upload (/root/uploads nested structure), rename/move, and file/folder ZIP download
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/servers/srv-demo-prod/files/upload?path=/root/uploads/proj/src/main.go", strings.NewReader("package main\n")))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"/root/uploads/proj/src/main.go"`) {
+		t.Fatalf("files/upload failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/servers/srv-demo-prod/files/rename", strings.NewReader(`{"oldPath":"/root/uploads/proj/src/main.go","newPath":"/root/uploads/proj/src/app.go"}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("files/rename failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/servers/srv-demo-prod/files/download?path=/root/uploads/proj/src/app.go", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "package main\n" {
+		t.Fatalf("files/download file failed: status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/servers/srv-demo-prod/files/download?path=/root/uploads/proj", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" || rec.Body.Len() == 0 {
+		t.Fatalf("files/download folder zip failed: status=%d ct=%s len=%d", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Len())
+	}
+
 	// 5b. Path-preserving SSH tunnel proxy (used by VS Code code-server mode)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/servers/srv-demo-prod/tunnel/8080/health", nil))
@@ -209,5 +233,82 @@ func TestAPIWorkflowAndSecurity(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/s3/profiles/s3-demo-backups/object?key=notes/hello.txt", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "s3 ok") {
 		t.Fatalf("s3 get object failed: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDatabaseManagerAPIAndWebSocket(t *testing.T) {
+	h := setupTestAPI(t)
+
+	// 1. List pre-seeded demo DB profiles & verify no secret fields leaked
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/db/profiles", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "db-demo-pg") {
+		t.Fatalf("GET /api/db/profiles failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Save new profile & ensure password/mfaCode are redacted
+	saveBody := `{"name":"Analytics PG","engine":"postgres","environment":"staging","host":"10.0.1.9","port":5432,"username":"bi","password":"db-secret-value","defaultDb":"analytics","sslEnabled":true,"role":"admin","mfaRequired":true,"mfaCode":"999111","isDemo":true}`
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/db/profiles", strings.NewReader(saveBody)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/db/profiles failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "db-secret-value") || strings.Contains(rec.Body.String(), "999111") {
+		t.Fatal("API leaked DB password or MFA code")
+	}
+
+	// 3. Schema explorer, Data Grid rows, SQL Query Studio, AI Assistant, PDF Export, Audit
+	for _, ep := range []string{
+		"/api/db/profiles/db-demo-pg/schema?db=zuno_prod",
+		"/api/db/profiles/db-demo-pg/rows?db=zuno_prod&table=servers&limit=10",
+		"/api/db/profiles/db-demo-pg/users",
+		"/api/db/profiles/db-demo-pg/monitor?db=zuno_prod",
+		"/api/db/queries?profileId=db-demo-pg",
+		"/api/db/audit?limit=25",
+	} {
+		r := httptest.NewRecorder()
+		h.ServeHTTP(r, httptest.NewRequest(http.MethodGet, ep, nil))
+		if r.Code != http.StatusOK {
+			t.Fatalf("GET %s failed: %d %s", ep, r.Code, r.Body.String())
+		}
+	}
+
+	// 4. SQL execution & AI endpoint
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/db/profiles/db-demo-pg/query", strings.NewReader(`{"db":"zuno_prod","sql":"SELECT * FROM users LIMIT 5"}`)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "ada@zuno.internal") {
+		t.Fatalf("POST query failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/db/ai", strings.NewReader(`{"profileId":"db-demo-pg","database":"zuno_prod","task":"suggest_indexes","prompt":"Check foreign key indexes"}`)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "suggest_indexes") {
+		t.Fatalf("POST /api/db/ai failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 5. Export PDF report
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/db/profiles/db-demo-pg/export?db=zuno_prod&table=servers&format=pdf", nil))
+	if rec.Code != http.StatusOK || !bytes.HasPrefix(rec.Body.Bytes(), []byte("%PDF-1.4")) {
+		t.Fatalf("GET export pdf failed: %d", rec.Code)
+	}
+
+	// 6. Real-time WebSocket monitoring stream (/api/db/monitor/ws)
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/db/monitor/ws?profileId=db-demo-pg&db=zuno_prod"
+	dialer := websocket.Dialer{}
+	hdr := http.Header{"Origin": []string{"http://localhost:5173"}}
+	wsConn, _, err := dialer.Dial(wsURL, hdr)
+	if err != nil {
+		t.Fatalf("WebSocket dial /api/db/monitor/ws failed: %v", err)
+	}
+	defer wsConn.Close()
+	var frame map[string]any
+	if err := wsConn.ReadJSON(&frame); err != nil {
+		t.Fatalf("WebSocket ReadJSON failed: %v", err)
+	}
+	if frame["profileId"] != "db-demo-pg" {
+		t.Fatalf("unexpected WebSocket monitor payload: %+v", frame)
 	}
 }

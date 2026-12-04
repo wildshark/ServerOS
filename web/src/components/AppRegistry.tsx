@@ -55,6 +55,7 @@ export const APPS: AppMeta[] = [
   { id: 'git', title: 'Git', shortTitle: 'Git', description: 'Remote repo status & pull', color: 'text-orange-300', icon: GitBranch, defaultSize: { w: 660, h: 440 } },
   { id: 'vscode', title: 'ZunoCodeIDE', shortTitle: 'ZunoCodeIDE', description: 'Monaco SFTP IDE, vscode.dev & code-server', color: 'text-sky-400', icon: Code2, defaultSize: { w: 980, h: 620 } },
   { id: 'vscodeweb', title: 'VS Code Web', shortTitle: 'VS Code Web', description: 'Visual Studio Code (https://vscode.dev/)', color: 'text-[#007acc]', icon: Code2, defaultSize: { w: 1020, h: 640 } },
+  { id: 'dbmanager', title: 'Zuno DB Manager', shortTitle: 'DB Manager', description: 'MySQL, MariaDB, PostgreSQL & SQLite IDE, ERD & AI', color: 'text-sky-400', icon: Database, defaultSize: { w: 1100, h: 680 } },
   { id: 's3', title: 'S3 Storage', shortTitle: 'S3', description: 'S3 buckets, objects & config', color: 'text-[#00d4ff]', icon: Database, defaultSize: { w: 800, h: 500 } },
   { id: 'mcp', title: 'MCP & AI CLIs', shortTitle: 'MCP/CLI', description: 'MCP, Gemini CLI & OpenCode', color: 'text-[#6ea8fe]', icon: Bot, defaultSize: { w: 680, h: 480 } },
   { id: 'dockersandbox', title: 'Docker Sandbox', shortTitle: 'Sandbox', description: 'Containerized Claude, OpenCode & Gemini CLIs', color: 'text-cyan-400', icon: Container, defaultSize: { w: 860, h: 580 } },

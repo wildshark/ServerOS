@@ -24,6 +24,9 @@ func main() {
 		log.Fatalf("startup failed: %v", err)
 	}
 	defer rt.Manager.CloseAll()
+	if rt.DB != nil {
+		defer rt.DB.Close()
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

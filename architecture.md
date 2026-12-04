@@ -28,4 +28,5 @@
 - `internal/modules`: 15 domain modules (`terminal`, `files`, `services`, `docker`, `logs`, `cron`, `nginx`, `ports`, `browser`, `disk`, `security`, `sshkeys`, `packages`, `git`, `tasks`) + `overview` telemetry.
 - `internal/api`: REST + WebSocket handlers with standardized JSON responses (`{ok, data, error}`) and input validation.
 - `internal/ui`: Embedded production React+Vite bundle (`embed.FS`).
-- `web/`: React + TypeScript + Tailwind CSS + xterm.js Desktop OS interface with window manager, dock, top bar, Spotlight-style launcher, and 14 dedicated apps.
+- `web/`: React + TypeScript + Tailwind CSS + xterm.js Desktop OS interface with window manager, dock, top bar, Spotlight-style launcher, and dedicated apps.
+- `internal/dbmanager/`: Multi-engine relational database administration service supporting MySQL, MariaDB, PostgreSQL, and SQLite (with SSH tunnel support, AES-256-GCM Vault credential storage, background gzipped backup queue, OpenXML `.xlsx`/`%PDF-1.4` I/O, AI query assistant, RBAC, MFA, and persistent audit trails).

@@ -154,6 +154,7 @@ export type AppId =
   | 'notepad'
   | 'mcp'
   | 'dockersandbox'
+  | 'dbmanager'
   | 's3';
 
 export interface S3Profile {
@@ -344,4 +345,212 @@ export interface OSWindow {
   maximized: boolean;
   splitZone?: SplitZone | null;
   props?: Record<string, string>;
+}
+
+export type DBEngine = 'mysql' | 'mariadb' | 'postgres' | 'sqlite';
+
+export interface DBConnectionProfile {
+  id: string;
+  name: string;
+  engine: DBEngine;
+  environment: 'production' | 'staging' | 'development';
+  host: string;
+  port: number;
+  username: string;
+  hasPassword: boolean;
+  defaultDb: string;
+  filePath?: string;
+  sslEnabled: boolean;
+  sslMode?: string;
+  sshTunnelServerId?: string;
+  role: 'admin' | 'editor' | 'viewer';
+  mfaRequired: boolean;
+  isDemo: boolean;
+  connected: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DBColumnDef {
+  name: string;
+  type: string;
+  nullable: boolean;
+  defaultValue?: string;
+  primaryKey: boolean;
+  autoIncrement: boolean;
+  unique: boolean;
+  comment?: string;
+}
+
+export interface DBForeignKeyDef {
+  name: string;
+  column: string;
+  refTable: string;
+  refColumn: string;
+  onDelete?: string;
+  onUpdate?: string;
+}
+
+export interface DBIndexDef {
+  name: string;
+  columns: string[];
+  unique: boolean;
+  method?: string;
+}
+
+export interface DBTableSchema {
+  name: string;
+  rowCount: number;
+  sizeBytes: number;
+  engine?: string;
+  columns: DBColumnDef[];
+  foreignKeys: DBForeignKeyDef[];
+  indexes: DBIndexDef[];
+  constraints?: string[];
+  posX?: number;
+  posY?: number;
+}
+
+export interface DBObject {
+  name: string;
+  kind: 'view' | 'procedure' | 'function' | 'trigger' | 'event' | 'index';
+  table?: string;
+  definition: string;
+  createdAt?: string;
+}
+
+export interface DBDatabaseInfo {
+  name: string;
+  sizeBytes: number;
+  tablesCount: number;
+  viewsCount: number;
+  charset?: string;
+}
+
+export interface DBSchemaSnapshot {
+  profileId: string;
+  database: string;
+  databases: DBDatabaseInfo[];
+  tables: DBTableSchema[];
+  views: DBObject[];
+  procedures: DBObject[];
+  functions: DBObject[];
+  triggers: DBObject[];
+  events: DBObject[];
+  indexes: DBObject[];
+}
+
+export interface DBTableDataResult {
+  table: string;
+  primaryKey: string;
+  columns: DBColumnDef[];
+  rows: Record<string, unknown>[];
+  totalCount: number;
+}
+
+export interface DBQueryResult {
+  sql: string;
+  columns: string[];
+  rows: Record<string, unknown>[];
+  rowsAffected: number;
+  durationMs: number;
+  explainPlan?: string[];
+  performanceNotes?: string[];
+  executedAt: string;
+}
+
+export interface DBSavedQuery {
+  id: string;
+  name: string;
+  profileId: string;
+  database: string;
+  sql: string;
+  durationMs?: number;
+  isSaved: boolean;
+  createdAt: string;
+}
+
+export interface DBPrivilegeRule {
+  level: 'global' | 'database' | 'table' | 'column';
+  database?: string;
+  table?: string;
+  column?: string;
+  privileges: string[];
+}
+
+export interface DBUser {
+  username: string;
+  host?: string;
+  role: string;
+  superuser: boolean;
+  privileges: DBPrivilegeRule[];
+}
+
+export interface DBBackupRecord {
+  id: string;
+  profileId: string;
+  database: string;
+  kind: 'full' | 'incremental' | 'scheduled';
+  compressed: boolean;
+  fileName: string;
+  sizeBytes: number;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  error?: string;
+  createdAt: string;
+}
+
+export interface DBBackupSchedule {
+  id: string;
+  profileId: string;
+  database: string;
+  cronExpr: string;
+  kind: string;
+  compressed: boolean;
+  enabled: boolean;
+}
+
+export interface DBRunningQuery {
+  pid: number;
+  user: string;
+  database: string;
+  state: string;
+  durationMs: number;
+  slow: boolean;
+  sql: string;
+}
+
+export interface DBMonitorSnapshot {
+  profileId: string;
+  database: string;
+  activeConnections: number;
+  maxConnections: number;
+  queriesPerSec: number;
+  cacheHitRatio: number;
+  cpuPercent: number;
+  memoryMb: number;
+  databaseSizeBytes: number;
+  tableSizes: Record<string, number>;
+  runningQueries: DBRunningQuery[];
+  slowQueries: DBRunningQuery[];
+  timestamp: string;
+}
+
+export interface DBAuditEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  role: string;
+  profileId: string;
+  database?: string;
+  action: string;
+  target: string;
+  status: string;
+  details?: string;
+}
+
+export interface DBAIResponse {
+  task: string;
+  sql?: string;
+  explanation: string;
+  suggestions?: string[];
 }
