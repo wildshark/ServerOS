@@ -20,7 +20,7 @@ export function KaliDragonLogo({ className = 'w-5 h-5' }: { className?: string }
 }
 
 const KALI_CATEGORIES: { id: string; label: string; apps: AppId[] }[] = [
-  { id: '01', label: '01 · Shell & Files', apps: ['terminal', 'files', 'notepad', 'packages'] },
+  { id: '01', label: '01 · Shell & Files', apps: ['terminal', 'wsl', 'files', 'notepad', 'packages'] },
   { id: '02', label: '02 · Services & Docker', apps: ['services', 'docker', 'cron'] },
   { id: '03', label: '03 · Network & Web', apps: ['ports', 'traffic', 'browser', 'nginx'] },
   { id: '04', label: '04 · Security & Forensics', apps: ['security', 'sshkeys', 'logs'] },

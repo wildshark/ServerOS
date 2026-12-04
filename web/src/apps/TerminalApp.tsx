@@ -3,6 +3,8 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Columns2, Edit3, Plus, RotateCw, Rows2, Square, Terminal as TerminalIcon, X } from 'lucide-react';
+import { api } from '../api';
+import type { LocalShellInfo, WSLTerminalProfile } from '../types';
 import { readClipboardText, writeClipboardText } from '../components/ClipboardMenu';
 import { pushNotification } from '../components/NotificationCenter';
 
@@ -12,6 +14,8 @@ export type SplitMode = 'none' | 'vertical' | 'horizontal';
 interface TerminalTab {
   id: string;
   title: string;
+  wsPath: string;
+  subtitle: string;
   status: TermStatus;
   reconnectSeq: number;
 }
@@ -24,7 +28,6 @@ const STATUS_STYLE: Record<TermStatus, { dot: string; text: string; label: strin
 };
 
 function TerminalPane({
-  serverId,
   tab,
   visible,
   focused,
@@ -32,7 +35,6 @@ function TerminalPane({
   onStatusChange,
   onReconnect,
 }: {
-  serverId: string;
   tab: TerminalTab;
   visible: boolean;
   focused: boolean;
@@ -76,7 +78,7 @@ function TerminalPane({
     fitRef.current = fit;
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/api/servers/${encodeURIComponent(serverId)}/terminal`);
+    const ws = new WebSocket(`${proto}//${window.location.host}${tab.wsPath}`);
     ws.binaryType = 'arraybuffer';
     wsRef.current = ws;
 
@@ -107,10 +109,10 @@ function TerminalPane({
       requestAnimationFrame(syncFit);
       pushNotification({
         title: `Terminal Ready · ${tab.title}`,
-        message: `Interactive PTY session connected (${serverId}).`,
+        message: `Interactive PTY session connected (${tab.subtitle}).`,
         level: 'success',
         category: 'terminal',
-        groupKey: `term-open:${serverId}`,
+        groupKey: `term-open:${tab.subtitle}`,
         durationMs: 3500,
       });
     };
@@ -135,7 +137,7 @@ function TerminalPane({
       term.write('\r\n\x1b[33m[Session disconnected]\x1b[0m\r\n');
       pushNotification({
         title: `Terminal Disconnected · ${tab.title}`,
-        message: `PTY session closed on ${serverId}. Click Reconnect to resume.`,
+        message: `PTY session closed (${tab.subtitle}). Click Reconnect to resume.`,
         level: 'warning',
         category: 'terminal',
         groupKey: `term-close:${tab.id}`,
@@ -184,7 +186,7 @@ function TerminalPane({
       fitRef.current = null;
       wsRef.current = null;
     };
-  }, [serverId, tab.reconnectSeq]);
+  }, [tab.wsPath, tab.reconnectSeq]);
 
   // Refit & update active/idle status when tab visibility or focus changes
   useEffect(() => {
@@ -218,7 +220,7 @@ function TerminalPane({
       <div className="flex items-center justify-between px-2.5 py-1 text-[11px] border-b border-slate-800/80 bg-[#0b111e] shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-[#6ea8fe] font-mono truncate">{tab.title}</span>
-          <span className="text-slate-600 font-mono hidden sm:inline">kali-ssh://xterm-256color</span>
+          <span className="text-slate-600 font-mono hidden sm:inline truncate">{tab.subtitle}</span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <span className={`inline-flex items-center gap-1.5 font-mono ${st.text}`}>
@@ -243,49 +245,141 @@ function TerminalPane({
 }
 
 let termCounter = 1;
-function createTab(title?: string): TerminalTab {
+function createTab(title?: string, wsPath = '', subtitle = ''): TerminalTab {
   const num = termCounter++;
   return {
     id: `term-${num}-${Date.now()}`,
     title: title || `Terminal ${num}`,
+    wsPath,
+    subtitle: subtitle || 'kali-ssh://xterm-256color',
     status: 'idle',
     reconnectSeq: 0,
   };
 }
 
-export function TerminalApp({ serverId }: { serverId: string }) {
-  const [tabs, setTabs] = useState<TerminalTab[]>(() => [createTab('Terminal 1')]);
+function buildWSLPath(kind: string, distro = '', profileId = ''): string {
+  const qs = new URLSearchParams({ kind });
+  if (distro) qs.set('distro', distro);
+  if (profileId) qs.set('profileId', profileId);
+  return `/api/wsl/terminal?${qs.toString()}`;
+}
+
+export function TerminalApp({
+  serverId,
+  defaultShell,
+}: {
+  serverId?: string | null;
+  defaultShell?: { kind: string; distro?: string; title?: string; profileId?: string } | null;
+}) {
+  const initialPath = defaultShell
+    ? buildWSLPath(defaultShell.kind, defaultShell.distro, defaultShell.profileId)
+    : serverId
+    ? `/api/servers/${encodeURIComponent(serverId)}/terminal`
+    : buildWSLPath('powershell');
+  const initialSub = defaultShell
+    ? `${defaultShell.kind}://${defaultShell.distro || 'local'}`
+    : serverId
+    ? 'kali-ssh://xterm-256color'
+    : 'powershell://local';
+
+  const [tabs, setTabs] = useState<TerminalTab[]>(() => [
+    createTab(defaultShell?.title || (serverId ? 'SSH Terminal 1' : 'PowerShell 1'), initialPath, initialSub),
+  ]);
   const [primaryId, setPrimaryId] = useState<string>(() => tabs[0].id);
   const [secondaryId, setSecondaryId] = useState<string | null>(null);
   const [splitMode, setSplitMode] = useState<SplitMode>('none');
   const [focusedPane, setFocusedPane] = useState<'primary' | 'secondary'>('primary');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [shells, setShells] = useState<LocalShellInfo[]>([]);
+  const [profiles, setProfiles] = useState<WSLTerminalProfile[]>([]);
+  const [selectedShellKey, setSelectedShellKey] = useState<string>(serverId && !defaultShell ? 'ssh' : 'powershell');
 
-  // Reset if serverId changes
   useEffect(() => {
-    const first = createTab('Terminal 1');
-    setTabs([first]);
-    setPrimaryId(first.id);
-    setSecondaryId(null);
-    setSplitMode('none');
-    setFocusedPane('primary');
-  }, [serverId]);
+    void Promise.all([api.wslDistros().catch(() => null), api.wslProfiles().catch(() => [])]).then(([d, p]) => {
+      if (d?.shells) setShells(d.shells);
+      if (p) setProfiles(p);
+    });
+  }, []);
+
+  // Reset primary tab when serverId or defaultShell explicitly changes
+  useEffect(() => {
+    if (defaultShell) {
+      const wsP = buildWSLPath(defaultShell.kind, defaultShell.distro, defaultShell.profileId);
+      const first = createTab(defaultShell.title || defaultShell.distro || defaultShell.kind, wsP, `${defaultShell.kind}://${defaultShell.distro || 'local'}`);
+      setTabs([first]);
+      setPrimaryId(first.id);
+      setSecondaryId(null);
+      setSplitMode('none');
+      setFocusedPane('primary');
+      return;
+    }
+    if (serverId) {
+      const first = createTab('SSH Terminal 1', `/api/servers/${encodeURIComponent(serverId)}/terminal`, 'kali-ssh://xterm-256color');
+      setTabs([first]);
+      setPrimaryId(first.id);
+      setSecondaryId(null);
+      setSplitMode('none');
+      setFocusedPane('primary');
+    }
+  }, [serverId, defaultShell?.kind, defaultShell?.distro, defaultShell?.profileId, defaultShell?.title]);
 
   const updateStatus = useCallback((id: string, status: TermStatus) => {
     setTabs((prev) => prev.map((t) => (t.id === id && t.status !== status ? { ...t, status } : t)));
   }, []);
 
-  const addTab = useCallback(() => {
-    const nt = createTab();
-    setTabs((prev) => [...prev, nt]);
-    if (splitMode !== 'none' && focusedPane === 'secondary') {
-      setSecondaryId(nt.id);
-    } else {
-      setPrimaryId(nt.id);
-    }
-    return nt;
-  }, [splitMode, focusedPane]);
+  const resolveSelectedTarget = useCallback(
+    (overrideKey?: string): { title: string; wsPath: string; subtitle: string } => {
+      const key = overrideKey || selectedShellKey;
+      if (key === 'ssh' && serverId) {
+        return {
+          title: `SSH ${termCounter}`,
+          wsPath: `/api/servers/${encodeURIComponent(serverId)}/terminal`,
+          subtitle: 'kali-ssh://xterm-256color',
+        };
+      }
+      if (key.startsWith('profile:')) {
+        const pid = key.slice('profile:'.length);
+        const prof = profiles.find((p) => p.id === pid);
+        if (prof) {
+          return {
+            title: prof.name,
+            wsPath: buildWSLPath(prof.kind, prof.distro, prof.id),
+            subtitle: `${prof.kind}://${prof.distro || 'profile'}`,
+          };
+        }
+      }
+      const sh = shells.find((s) => s.id === key);
+      if (sh) {
+        return {
+          title: sh.distro ? `${sh.distro}` : sh.name,
+          wsPath: buildWSLPath(sh.kind, sh.distro),
+          subtitle: `${sh.kind}://${sh.distro || 'local'}`,
+        };
+      }
+      return {
+        title: `PowerShell ${termCounter}`,
+        wsPath: buildWSLPath('powershell'),
+        subtitle: 'powershell://local',
+      };
+    },
+    [selectedShellKey, serverId, profiles, shells]
+  );
+
+  const addTab = useCallback(
+    (overrideKey?: string) => {
+      const target = resolveSelectedTarget(overrideKey);
+      const nt = createTab(target.title, target.wsPath, target.subtitle);
+      setTabs((prev) => [...prev, nt]);
+      if (splitMode !== 'none' && focusedPane === 'secondary') {
+        setSecondaryId(nt.id);
+      } else {
+        setPrimaryId(nt.id);
+      }
+      return nt;
+    },
+    [resolveSelectedTarget, splitMode, focusedPane]
+  );
 
   const selectTab = (id: string) => {
     if (splitMode !== 'none' && focusedPane === 'secondary') {
@@ -307,7 +401,8 @@ export function TerminalApp({ serverId }: { serverId: string }) {
     setTabs((prev) => {
       const next = prev.filter((t) => t.id !== id);
       if (next.length === 0) {
-        const fresh = createTab('Terminal 1');
+        const target = resolveSelectedTarget();
+        const fresh = createTab(target.title, target.wsPath, target.subtitle);
         setPrimaryId(fresh.id);
         setSecondaryId(null);
         setSplitMode('none');
@@ -359,7 +454,8 @@ export function TerminalApp({ serverId }: { serverId: string }) {
       if (other) {
         sec = other.id;
       } else {
-        const nt = createTab();
+        const target = resolveSelectedTarget();
+        const nt = createTab(target.title, target.wsPath, target.subtitle);
         setTabs((prev) => [...prev, nt]);
         sec = nt.id;
       }
@@ -443,9 +539,27 @@ export function TerminalApp({ serverId }: { serverId: string }) {
               </div>
             );
           })}
+          <select
+            value={selectedShellKey}
+            onChange={(e) => setSelectedShellKey(e.target.value)}
+            aria-label="Shell profile for new terminal"
+            className="bg-slate-900 border border-slate-800 rounded px-1.5 py-0.5 text-[11px] text-slate-300 focus:outline-none focus:border-[#367bf0] shrink-0"
+          >
+            {serverId && <option value="ssh">SSH Server</option>}
+            {shells.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+            {profiles.map((p) => (
+              <option key={p.id} value={`profile:${p.id}`}>
+                Profile: {p.name}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
-            onClick={addTab}
+            onClick={() => addTab()}
             title="New Terminal Tab"
             aria-label="New Terminal Tab"
             className="flex items-center gap-1 px-2 py-1 rounded text-[11px] text-[#6ea8fe] hover:bg-[#367bf0]/15 border border-transparent hover:border-[#367bf0]/30 shrink-0"
@@ -517,7 +631,6 @@ export function TerminalApp({ serverId }: { serverId: string }) {
           return (
             <TerminalPane
               key={tab.id}
-              serverId={serverId}
               tab={tab}
               visible={visible}
               focused={focused}

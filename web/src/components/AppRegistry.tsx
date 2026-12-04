@@ -38,6 +38,7 @@ export const APPS: AppMeta[] = [
   { id: 'servers', title: 'All Servers', shortTitle: 'Servers', description: 'Live server cards, CPU/RAM/Disk & SSH config', color: 'text-[#6ea8fe]', icon: ServerCog, defaultSize: { w: 920, h: 560 } },
   { id: 'tasks', title: 'Task Manager', shortTitle: 'Tasks', description: 'Live processes, CPU/RAM & windows', color: 'text-lime-400', icon: Activity, defaultSize: { w: 860, h: 540 } },
   { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', description: 'Interactive SSH PTY shell', color: 'text-emerald-400', icon: Terminal, defaultSize: { w: 760, h: 460 } },
+  { id: 'wsl', title: 'WSL & Local Shells', shortTitle: 'WSL', description: 'WSL1/WSL2 distros, PowerShell, CMD, Git Bash & Docker', color: 'text-emerald-300', icon: Terminal, defaultSize: { w: 960, h: 600 } },
   { id: 'files', title: 'Files (SFTP)', shortTitle: 'Files', description: 'Browse & edit remote files', color: 'text-amber-400', icon: FolderOpen, defaultSize: { w: 820, h: 500 } },
   { id: 'notepad', title: 'Notepad', shortTitle: 'Notepad', description: 'Quick notes, local & SFTP text editor', color: 'text-sky-300', icon: FileText, defaultSize: { w: 720, h: 480 } },
   { id: 'services', title: 'Services', shortTitle: 'Services', description: 'Systemd unit control', color: 'text-sky-400', icon: Cog, defaultSize: { w: 680, h: 460 } },

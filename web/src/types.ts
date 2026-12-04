@@ -155,6 +155,7 @@ export type AppId =
   | 'mcp'
   | 'dockersandbox'
   | 'dbmanager'
+  | 'wsl'
   | 's3';
 
 export interface S3Profile {
@@ -553,4 +554,64 @@ export interface DBAIResponse {
   sql?: string;
   explanation: string;
   suggestions?: string[];
+}
+
+export interface WSLDistroInfo {
+  name: string;
+  state: string;
+  version: number;
+  isDefault: boolean;
+}
+
+export interface LocalShellInfo {
+  id: string;
+  name: string;
+  kind: 'powershell' | 'cmd' | 'gitbash' | 'wsl';
+  distro?: string;
+  command: string;
+  available: boolean;
+}
+
+export interface WSLTerminalProfile {
+  id: string;
+  name: string;
+  kind: 'wsl' | 'powershell' | 'cmd' | 'gitbash';
+  distro?: string;
+  startDir?: string;
+  startupCmd?: string;
+  env?: Record<string, string>;
+}
+
+export interface WSLResourceMetrics {
+  distro: string;
+  state: string;
+  version: number;
+  cpuPercent: string;
+  loadAvg: string;
+  memTotalMb: number;
+  memUsedMb: number;
+  diskTotal: string;
+  diskUsed: string;
+  diskPct: string;
+  uptime: string;
+  devTools: Record<string, boolean>;
+  sshRunning: boolean;
+  collectedAt: string;
+}
+
+export interface WSLContainer {
+  id: string;
+  name: string;
+  image: string;
+  status: string;
+  state: string;
+  ports: string;
+}
+
+export interface WSLFileEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  modTime: string;
 }

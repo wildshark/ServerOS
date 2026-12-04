@@ -311,4 +311,21 @@ func TestDatabaseManagerAPIAndWebSocket(t *testing.T) {
 	if frame["profileId"] != "db-demo-pg" {
 		t.Fatalf("unexpected WebSocket monitor payload: %+v", frame)
 	}
+
+	// 7. WSL & Local Shell endpoints
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/wsl/distros", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "shells") {
+		t.Fatalf("GET /api/wsl/distros failed: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/wsl/profiles", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "prof-ps") {
+		t.Fatalf("GET /api/wsl/profiles failed: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/wsl/files/list", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/wsl/files/list failed: %d %s", rec.Code, rec.Body.String())
+	}
 }

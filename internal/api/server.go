@@ -28,6 +28,7 @@ import (
 	"zuno/internal/security"
 	"zuno/internal/sshcore"
 	"zuno/internal/traffic"
+	"zuno/internal/wsl"
 )
 
 // Server exposes the REST + WebSocket API for Zuno.
@@ -35,6 +36,7 @@ type Server struct {
 	manager        *sshcore.Manager
 	s3             *s3store.Store
 	db             *dbmanager.Manager
+	wsl            *wsl.Manager
 	sandboxJobs    *modules.SandboxJobManager
 	traffic        *traffic.Monitor
 	allowedOrigins []string
@@ -48,6 +50,7 @@ func NewServer(manager *sshcore.Manager, s3 *s3store.Store, allowedOrigins []str
 		manager:        manager,
 		s3:             s3,
 		db:             defaultDB,
+		wsl:            wsl.NewManager(""),
 		sandboxJobs:    modules.NewSandboxJobManager(),
 		traffic:        traffic.NewMonitor(""),
 		allowedOrigins: allowedOrigins,
@@ -67,6 +70,13 @@ func (s *Server) SetDBManager(m *dbmanager.Manager) {
 			s.db.Close()
 		}
 		s.db = m
+	}
+}
+
+// SetWSLManager attaches a persistent WSL & Local Shell Manager instance.
+func (s *Server) SetWSLManager(m *wsl.Manager) {
+	if m != nil {
+		s.wsl = m
 	}
 }
 
@@ -107,6 +117,16 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/db/ai", s.handleDBAI)
 	mux.HandleFunc("/api/db/audit", s.handleDBAudit)
 	mux.HandleFunc("/api/db/monitor/ws", s.handleDBMonitorWS)
+	mux.HandleFunc("/api/wsl/distros", s.handleWSLDistros)
+	mux.HandleFunc("/api/wsl/distros/action", s.handleWSLDistroAction)
+	mux.HandleFunc("/api/wsl/exec", s.handleWSLExec)
+	mux.HandleFunc("/api/wsl/resources", s.handleWSLResources)
+	mux.HandleFunc("/api/wsl/containers", s.handleWSLContainers)
+	mux.HandleFunc("/api/wsl/files/list", s.handleWSLFilesList)
+	mux.HandleFunc("/api/wsl/files/read", s.handleWSLFilesRead)
+	mux.HandleFunc("/api/wsl/files/write", s.handleWSLFilesWrite)
+	mux.HandleFunc("/api/wsl/profiles", s.handleWSLProfiles)
+	mux.HandleFunc("/api/wsl/terminal", s.handleWSLTerminalWS)
 }
 
 type apiResponse struct {

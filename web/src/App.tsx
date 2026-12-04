@@ -38,6 +38,7 @@ import { NotepadApp } from './apps/NotepadApp';
 import { DockerSandboxApp } from './apps/DockerSandboxApp';
 import { TrafficMonitorApp } from './apps/TrafficMonitorApp';
 import { DatabaseManagerApp } from './apps/DatabaseManagerApp';
+import { WSLApp } from './apps/WSLApp';
 import type { AppId, HelpTopic, OSWindow, ServerOverview, ServerProfile, SplitZone } from './types';
 
 interface SavedSession {
@@ -387,6 +388,9 @@ export default function App() {
     }
     if (win.appId === 'dbmanager') {
       return <DatabaseManagerApp />;
+    }
+    if (win.appId === 'wsl') {
+      return <WSLApp />;
     }
     if (win.appId === 'tasks') {
       return (

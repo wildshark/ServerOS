@@ -14,6 +14,12 @@ import type {
   DBTableDataResult,
   DBTableSchema,
   DBUser,
+  LocalShellInfo,
+  WSLContainer,
+  WSLDistroInfo,
+  WSLFileEntry,
+  WSLResourceMetrics,
+  WSLTerminalProfile,
   DiskMount,
   FileEntry,
   GitStatus,
@@ -325,4 +331,37 @@ export const api = {
   dbAI: (payload: { profileId: string; task: string; database: string; prompt: string; sql?: string }) =>
     request<DBAIResponse>('/api/db/ai', { method: 'POST', body: JSON.stringify(payload) }),
   dbAudit: (limit = 100) => request<DBAuditEntry[]>(`/api/db/audit?limit=${limit}`),
+
+  // ---- WSL & Local Shells ----
+  wslDistros: () =>
+    request<{ available: boolean; distros: WSLDistroInfo[]; shells: LocalShellInfo[]; warning?: string }>('/api/wsl/distros'),
+  wslDistroAction: (action: 'terminate' | 'set-default' | 'start-ssh', distro: string) =>
+    request<{ ok: boolean }>('/api/wsl/distros/action', { method: 'POST', body: JSON.stringify({ action, distro }) }),
+  wslExec: (distro: string, command: string) =>
+    request<{ stdout: string; stderr: string; exitCode: number; durationMs: number }>('/api/wsl/exec', {
+      method: 'POST',
+      body: JSON.stringify({ distro, command }),
+    }),
+  wslResources: (distro: string) =>
+    request<WSLResourceMetrics>(`/api/wsl/resources?distro=${encodeURIComponent(distro)}`),
+  wslContainers: (distro: string) =>
+    request<WSLContainer[]>(`/api/wsl/containers?distro=${encodeURIComponent(distro)}`),
+  wslControlContainer: (distro: string, id: string, action: 'start' | 'stop' | 'restart') =>
+    request<{ stdout: string; stderr: string; exitCode: number }>('/api/wsl/containers', {
+      method: 'POST',
+      body: JSON.stringify({ distro, id, action }),
+    }),
+  wslListFiles: (distro: string, path = '') =>
+    request<{ path: string; entries: WSLFileEntry[] }>(
+      `/api/wsl/files/list?distro=${encodeURIComponent(distro)}&path=${encodeURIComponent(path)}`
+    ),
+  wslReadFile: (distro: string, path: string) =>
+    request<{ content: string }>(`/api/wsl/files/read?distro=${encodeURIComponent(distro)}&path=${encodeURIComponent(path)}`),
+  wslWriteFile: (distro: string, path: string, content: string) =>
+    request<{ saved: boolean }>('/api/wsl/files/write', { method: 'POST', body: JSON.stringify({ distro, path, content }) }),
+  wslProfiles: () => request<WSLTerminalProfile[]>('/api/wsl/profiles'),
+  wslSaveProfile: (p: Partial<WSLTerminalProfile>) =>
+    request<WSLTerminalProfile>('/api/wsl/profiles', { method: 'POST', body: JSON.stringify(p) }),
+  wslDeleteProfile: (id: string) =>
+    request<{ deleted: boolean }>(`/api/wsl/profiles?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };

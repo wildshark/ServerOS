@@ -12,6 +12,7 @@ import (
 	"zuno/internal/sshcore"
 	"zuno/internal/traffic"
 	"zuno/internal/ui"
+	"zuno/internal/wsl"
 )
 
 // Runtime holds initialized core services for Zuno.
@@ -20,6 +21,7 @@ type Runtime struct {
 	Manager *sshcore.Manager
 	S3      *s3store.Store
 	DB      *dbmanager.Manager
+	WSL     *wsl.Manager
 	Traffic *traffic.Monitor
 }
 
@@ -50,12 +52,14 @@ func Init(cfg config.Config) (*Runtime, error) {
 
 	mon := traffic.NewMonitor(cfg.DataDir)
 	s3.SetTransport(mon.WrapTransport(http.DefaultTransport))
+	wslMgr := wsl.NewManager(cfg.DataDir)
 
 	return &Runtime{
 		Config:  cfg,
 		Manager: manager,
 		S3:      s3,
 		DB:      dbMgr,
+		WSL:     wslMgr,
 		Traffic: mon,
 	}, nil
 }
@@ -67,6 +71,7 @@ func (r *Runtime) Handler(extraOrigins ...string) http.Handler {
 
 	apiSrv := api.NewServer(r.Manager, r.S3, origins)
 	apiSrv.SetDBManager(r.DB)
+	apiSrv.SetWSLManager(r.WSL)
 	apiSrv.SetTrafficMonitor(r.Traffic)
 	mux := http.NewServeMux()
 	apiSrv.Routes(mux)
