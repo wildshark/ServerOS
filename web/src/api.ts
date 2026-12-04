@@ -17,6 +17,8 @@ import type {
   ServerProfile,
   ServiceUnit,
   TaskManagerSnapshot,
+  TrafficSnapshot,
+  VPSTrafficSummary,
 } from './types';
 
 interface ApiEnvelope<T> {
@@ -126,6 +128,33 @@ export const api = {
     request<{ stdout: string; stderr: string; exitCode: number }>(`/api/servers/${id}/nginx`, { method: 'POST' }),
 
   listPorts: (id: string) => request<PortEntry[]>(`/api/servers/${id}/ports`),
+  getVPSTraffic: (id: string) => request<VPSTrafficSummary>(`/api/servers/${id}/traffic`),
+  importVPSTraffic: (id: string) =>
+    request<{ summary: VPSTrafficSummary; imported: number }>(`/api/servers/${id}/traffic`, { method: 'POST' }),
+  trafficSnapshot: (params: { direction?: string; method?: string; status?: string; query?: string; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.direction) qs.set('direction', params.direction);
+    if (params.method) qs.set('method', params.method);
+    if (params.status) qs.set('status', params.status);
+    if (params.query) qs.set('query', params.query);
+    if (params.limit) qs.set('limit', String(params.limit));
+    return request<TrafficSnapshot>(`/api/traffic/snapshot?${qs.toString()}`);
+  },
+  ackTrafficAlert: (id: string) =>
+    request<{ acknowledged: number }>('/api/traffic/alerts/ack', {
+      method: 'POST',
+      body: JSON.stringify({ id }),
+    }),
+  clearTraffic: (clearHistory = false) =>
+    request<{ cleared: boolean }>('/api/traffic/clear', {
+      method: 'POST',
+      body: JSON.stringify({ clearHistory }),
+    }),
+  probeTraffic: (payload: { method: string; url: string; payload?: string }) =>
+    request<{ url: string; statusCode: number; protocol: string; durationMs: number; bytes: number }>('/api/traffic/probe', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   getTaskManager: (id: string) => request<TaskManagerSnapshot>(`/api/servers/${id}/tasks`),
   signalProcess: (id: string, pid: number, signal: string) =>
     request<{ stdout: string; stderr: string; exitCode: number }>(`/api/servers/${id}/tasks`, {

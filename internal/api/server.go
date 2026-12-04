@@ -24,6 +24,7 @@ import (
 	"zuno/internal/s3store"
 	"zuno/internal/security"
 	"zuno/internal/sshcore"
+	"zuno/internal/traffic"
 )
 
 // Server exposes the REST + WebSocket API for Zuno.
@@ -31,6 +32,7 @@ type Server struct {
 	manager        *sshcore.Manager
 	s3             *s3store.Store
 	sandboxJobs    *modules.SandboxJobManager
+	traffic        *traffic.Monitor
 	allowedOrigins []string
 	upgrader       websocket.Upgrader
 }
@@ -41,6 +43,7 @@ func NewServer(manager *sshcore.Manager, s3 *s3store.Store, allowedOrigins []str
 		manager:        manager,
 		s3:             s3,
 		sandboxJobs:    modules.NewSandboxJobManager(),
+		traffic:        traffic.NewMonitor(""),
 		allowedOrigins: allowedOrigins,
 	}
 	s.upgrader = websocket.Upgrader{
@@ -51,10 +54,26 @@ func NewServer(manager *sshcore.Manager, s3 *s3store.Store, allowedOrigins []str
 	return s
 }
 
+// SetTrafficMonitor attaches a shared persistent traffic.Monitor instance.
+func (s *Server) SetTrafficMonitor(m *traffic.Monitor) {
+	if m != nil {
+		s.traffic = m
+	}
+}
+
+// TrafficMonitor returns the active HTTP traffic monitor.
+func (s *Server) TrafficMonitor() *traffic.Monitor {
+	return s.traffic
+}
+
 // Routes registers all API endpoints on a ServeMux.
 func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/health", s.handleHealth)
 	mux.HandleFunc("/api/mcp/info", s.handleMCPInfo)
+	mux.HandleFunc("/api/traffic/snapshot", s.handleTrafficSnapshot)
+	mux.HandleFunc("/api/traffic/alerts/ack", s.handleTrafficAckAlert)
+	mux.HandleFunc("/api/traffic/clear", s.handleTrafficClear)
+	mux.HandleFunc("/api/traffic/probe", s.handleTrafficProbe)
 	mux.HandleFunc("/api/browser/status", s.handleBrowserStatus)
 	mux.HandleFunc("/api/browser/open-external", s.handleBrowserOpenExternal)
 	mux.HandleFunc("/api/browser/ws", s.handleBrowserWS)
@@ -575,6 +594,27 @@ func (s *Server) dispatchModule(w http.ResponseWriter, r *http.Request, sess ssh
 		}
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 
+	case "traffic":
+		sum, err := modules.GetVPSTraffic(ctx, sess)
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		if r.Method == http.MethodPost {
+			imported := 0
+			for _, e := range sum.Entries {
+				s.traffic.Record(e)
+				imported++
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"summary": sum, "imported": imported})
+			return
+		}
+		if r.Method == http.MethodGet {
+			writeJSON(w, http.StatusOK, sum)
+			return
+		}
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+
 	default:
 		writeErr(w, http.StatusNotFound, "unknown module endpoint")
 	}
@@ -593,7 +633,7 @@ func (s *Server) handleBrowserProxy(w http.ResponseWriter, r *http.Request, sess
 			return sess.DialTunnel(dialAddr)
 		},
 	}
-	client := &http.Client{Transport: transport, Timeout: 10 * time.Second}
+	client := &http.Client{Transport: s.traffic.WrapTransport(transport), Timeout: 10 * time.Second}
 
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, u.String(), r.Body)
 	if err != nil {
@@ -628,11 +668,11 @@ func (s *Server) handleTunnelProxy(w http.ResponseWriter, r *http.Request, sess 
 	target := &url.URL{Scheme: "http", Host: dialAddr}
 
 	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.Transport = &http.Transport{
+	proxy.Transport = s.traffic.WrapTransport(&http.Transport{
 		DialContext: func(_ context.Context, _, _ string) (net.Conn, error) {
 			return sess.DialTunnel(dialAddr)
 		},
-	}
+	})
 	origDirector := proxy.Director
 	proxy.Director = func(req *http.Request) {
 		origDirector(req)
@@ -980,4 +1020,114 @@ func (s *Server) handleS3Subroutes(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeErr(w, http.StatusNotFound, "unknown S3 endpoint")
 	}
+}
+
+func (s *Server) handleTrafficSnapshot(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	snap := s.traffic.Snapshot(traffic.Filter{
+		Direction: q.Get("direction"),
+		Method:    q.Get("method"),
+		Status:    q.Get("status"),
+		Query:     q.Get("query"),
+		Limit:     limit,
+	})
+	writeJSON(w, http.StatusOK, snap)
+}
+
+func (s *Server) handleTrafficAckAlert(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || strings.TrimSpace(body.ID) == "" {
+		writeErr(w, http.StatusBadRequest, "alert id is required")
+		return
+	}
+	acked := s.traffic.AcknowledgeAlert(strings.TrimSpace(body.ID))
+	writeJSON(w, http.StatusOK, map[string]int{"acknowledged": acked})
+}
+
+func (s *Server) handleTrafficClear(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var body struct {
+		ClearHistory bool `json:"clearHistory"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body)
+	s.traffic.ClearEntries(body.ClearHistory)
+	writeJSON(w, http.StatusOK, map[string]bool{"cleared": true})
+}
+
+func (s *Server) handleTrafficProbe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var body struct {
+		Method  string `json:"method"`
+		URL     string `json:"url"`
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	targetURL, err := security.ValidateInternetURL(body.URL)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	method := strings.ToUpper(strings.TrimSpace(body.Method))
+	switch method {
+	case "", "GET":
+		method = http.MethodGet
+	case "HEAD", "POST":
+	default:
+		writeErr(w, http.StatusBadRequest, "allowed probe methods: GET, HEAD, POST")
+		return
+	}
+
+	var reqBody io.Reader
+	if method == http.MethodPost && body.Payload != "" {
+		reqBody = strings.NewReader(body.Payload)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, reqBody)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req.Header.Set("User-Agent", "Zuno-TrafficMonitor/2.8")
+
+	start := time.Now()
+	client := &http.Client{
+		Timeout:   12 * time.Second,
+		Transport: s.traffic.WrapTransport(http.DefaultTransport),
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"url":        targetURL,
+		"statusCode": resp.StatusCode,
+		"protocol":   resp.Proto,
+		"durationMs": time.Since(start).Milliseconds(),
+		"bytes":      len(respBytes),
+	})
 }

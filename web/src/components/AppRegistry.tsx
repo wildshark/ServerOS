@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   Activity,
+  ArrowLeftRight,
   Code2,
   FileText,
   Terminal,
@@ -45,6 +46,7 @@ export const APPS: AppMeta[] = [
   { id: 'cron', title: 'Cron', shortTitle: 'Cron', description: 'Scheduled crontab jobs', color: 'text-orange-400', icon: Clock, defaultSize: { w: 620, h: 400 } },
   { id: 'nginx', title: 'Nginx', shortTitle: 'Nginx', description: 'Virtual hosts & nginx -t', color: 'text-green-400', icon: Server, defaultSize: { w: 760, h: 460 } },
   { id: 'ports', title: 'Ports', shortTitle: 'Ports', description: 'Listening TCP/UDP sockets', color: 'text-indigo-400', icon: Network, defaultSize: { w: 680, h: 420 } },
+  { id: 'traffic', title: 'HTTP Traffic', shortTitle: 'Traffic', description: 'Incoming/outgoing HTTP, alerts & analytics', color: 'text-emerald-300', icon: ArrowLeftRight, defaultSize: { w: 980, h: 620 } },
   { id: 'browser', title: 'Browser', shortTitle: 'Browser', description: 'Chromium internet & SSH tunnel browser', color: 'text-blue-400', icon: Globe, defaultSize: { w: 920, h: 580 } },
   { id: 'disk', title: 'Disk', shortTitle: 'Disk', description: 'Mounts & storage usage', color: 'text-yellow-400', icon: HardDrive, defaultSize: { w: 620, h: 400 } },
   { id: 'security', title: 'Login Security', shortTitle: 'Security', description: 'UFW, Fail2ban & logins', color: 'text-rose-400', icon: ShieldCheck, defaultSize: { w: 700, h: 480 } },

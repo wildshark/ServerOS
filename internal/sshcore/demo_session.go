@@ -230,6 +230,20 @@ func (d *DemoSession) Exec(_ context.Context, cmd string) (ExecResult, error) {
 		cli := strings.TrimSpace(strings.TrimPrefix(trimmed, "ZUNO_SANDBOX_CLI_REMOVE "))
 		delete(d.sandboxCLI, cli)
 		out = fmt.Sprintf("removed zuno-cli-%s\n", cli)
+	case strings.HasPrefix(trimmed, "ZUNO_VPS_TRAFFIC"):
+		now := time.Now().UTC()
+		ts := now.Format("02/Jan/2006:15:04:05 +0000")
+		sec := now.Unix() % 60
+		rx := 482910400 + sec*18432
+		tx := 194821120 + sec*9216
+		out = fmt.Sprintf(
+			"IFACE=eth0\nRX=%d\nTX=%d\nCONNS=14\n===ACCESS===\n"+
+				"10.24.1.8 - - [%s] \"GET /api/v1/orders?limit=25 HTTP/2.0\" 200 4820 \"-\" \"Mozilla/5.0\" 0.018\n"+
+				"172.16.4.19 - - [%s] \"POST /api/v1/checkout HTTP/2.0\" 201 1240 \"-\" \"Stripe-Webhook/1.0\" 0.044\n"+
+				"185.220.101.44 - - [%s] \"GET /../../etc/passwd HTTP/1.1\" 403 162 \"-\" \"curl/8.5.0\" 0.003\n"+
+				"10.24.0.2 - - [%s] \"GET /healthz HTTP/1.1\" 200 64 \"-\" \"kube-probe/1.30\" 0.002\n",
+			rx, tx, ts, ts, ts, ts,
+		)
 	case strings.HasPrefix(trimmed, "ZUNO_TASKS"):
 		sec := time.Now().Unix() % 7
 		memUsed := 6120 + sec*18

@@ -23,6 +23,7 @@
 - `internal/config`: Environment-based configuration (`ZUNO_ADDR`, `ZUNO_DATA_DIR`, `ZUNO_MASTER_KEY`, `ZUNO_ALLOWED_ORIGINS`, `ZUNO_ENABLE_DEMO`, with `SERVEROS_*` fallback).
 - `internal/security`: AES-256-GCM vault, POSIX `shellQuote`, identifier validators, `ValidateLoopbackTarget`, `ValidateInternetURL`, HTTP security middleware.
 - `internal/browser`: Local Chromium/Chrome/Edge discovery (`FindChromiumBinary`), headless CDP screencast + interactive input session (`StartSession`), and native Chromium window launcher (`OpenExternalWindow`).
+- `internal/traffic`: Incoming HTTP/WS `Middleware` (`Hijacker`-safe), outgoing `WrapTransport` (`httptrace` source/dest IP capture), header & JSON secret redaction, suspicious payload/burst anomaly detector, and persisted minute-bucket analytics (`traffic_history.json`, `traffic.log`).
 - `internal/sshcore`: `Session` interface, `SSHSession` (real SSH/SFTP/PTY/Tunnel), `DemoSession` (simulated Linux host), `Manager` (multi-server connection pool), and encrypted `ProfileStore`.
 - `internal/modules`: 15 domain modules (`terminal`, `files`, `services`, `docker`, `logs`, `cron`, `nginx`, `ports`, `browser`, `disk`, `security`, `sshkeys`, `packages`, `git`, `tasks`) + `overview` telemetry.
 - `internal/api`: REST + WebSocket handlers with standardized JSON responses (`{ok, data, error}`) and input validation.

@@ -9,6 +9,7 @@ import (
 	"zuno/internal/s3store"
 	"zuno/internal/security"
 	"zuno/internal/sshcore"
+	"zuno/internal/traffic"
 	"zuno/internal/ui"
 )
 
@@ -17,6 +18,7 @@ type Runtime struct {
 	Config  config.Config
 	Manager *sshcore.Manager
 	S3      *s3store.Store
+	Traffic *traffic.Monitor
 }
 
 // Init initializes Vault, SSH Manager, and S3 Store from Config.
@@ -38,10 +40,14 @@ func Init(cfg config.Config) (*Runtime, error) {
 		return nil, fmt.Errorf("initialize S3 store: %w", err)
 	}
 
+	mon := traffic.NewMonitor(cfg.DataDir)
+	s3.SetTransport(mon.WrapTransport(http.DefaultTransport))
+
 	return &Runtime{
 		Config:  cfg,
 		Manager: manager,
 		S3:      s3,
+		Traffic: mon,
 	}, nil
 }
 
@@ -51,8 +57,13 @@ func (r *Runtime) Handler(extraOrigins ...string) http.Handler {
 	origins = append(origins, extraOrigins...)
 
 	apiSrv := api.NewServer(r.Manager, r.S3, origins)
+	apiSrv.SetTrafficMonitor(r.Traffic)
 	mux := http.NewServeMux()
 	apiSrv.Routes(mux)
 	mux.Handle("/", ui.Handler())
-	return security.SecurityHeadersMiddleware(mux)
+	h := security.SecurityHeadersMiddleware(mux)
+	if r.Traffic != nil {
+		h = r.Traffic.Middleware(h)
+	}
+	return h
 }

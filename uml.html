@@ -183,6 +183,13 @@ classDiagram
         +StartJob(runner, action, cli) SandboxJob
         +Get(jobId) SandboxJob
     }
+    class TrafficMonitor {
+        +Middleware(next) Handler
+        +WrapTransport(base) RoundTripper
+        +Record(entry) Entry
+        +Snapshot(filter) Snapshot
+        +AcknowledgeAlert(id) int
+    }
     class Manager {
         -sessions map~string,Session~
         -store *ProfileStore

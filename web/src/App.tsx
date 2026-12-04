@@ -29,6 +29,7 @@ import { TaskManagerApp } from './apps/TaskManagerApp';
 import { VSCodeApp } from './apps/VSCodeApp';
 import { NotepadApp } from './apps/NotepadApp';
 import { DockerSandboxApp } from './apps/DockerSandboxApp';
+import { TrafficMonitorApp } from './apps/TrafficMonitorApp';
 import type { AppId, HelpTopic, OSWindow, ServerOverview, ServerProfile, SplitZone } from './types';
 
 interface SavedSession {
@@ -357,6 +358,9 @@ export default function App() {
     }
     if (win.appId === 'browser') {
       return <BrowserApp serverId={activeServer?.connected ? activeServer.id : null} initialUrl={win.props?.url} />;
+    }
+    if (win.appId === 'traffic') {
+      return <TrafficMonitorApp serverId={activeServer?.connected ? activeServer.id : null} />;
     }
     if (win.appId === 'vscode') {
       return <VSCodeApp serverId={activeServer?.connected ? activeServer.id : null} />;

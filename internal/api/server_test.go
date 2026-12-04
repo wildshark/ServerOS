@@ -35,7 +35,7 @@ func setupTestAPI(t *testing.T) http.Handler {
 	srv := NewServer(mgr, s3, []string{"http://localhost:5173"})
 	mux := http.NewServeMux()
 	srv.Routes(mux)
-	return security.SecurityHeadersMiddleware(mux)
+	return srv.TrafficMonitor().Middleware(security.SecurityHeadersMiddleware(mux))
 }
 
 func TestAPIWorkflowAndSecurity(t *testing.T) {
@@ -104,6 +104,7 @@ func TestAPIWorkflowAndSecurity(t *testing.T) {
 		"/api/servers/srv-demo-prod/packages",
 		"/api/servers/srv-demo-prod/git?path=/srv/app",
 		"/api/servers/srv-demo-prod/tasks",
+		"/api/servers/srv-demo-prod/traffic",
 	}
 	for _, ep := range endpoints {
 		r := httptest.NewRecorder()
@@ -153,6 +154,21 @@ func TestAPIWorkflowAndSecurity(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/sandbox/jobs", strings.NewReader(`{"target":"vps","serverId":"srv-demo-prod","action":"setup_sandbox"}`)))
 	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"sbx-`) {
 		t.Fatalf("sandbox/jobs POST failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 5d. HTTP Traffic Monitor snapshot (incoming + outgoing tunnel + VPS import + redaction)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/servers/srv-demo-prod/traffic", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"imported"`) {
+		t.Fatalf("VPS traffic import failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/traffic/snapshot?limit=100", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"analytics"`) || !strings.Contains(rec.Body.String(), `"outgoing"`) {
+		t.Fatalf("traffic/snapshot failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "top-secret-password") {
+		t.Fatal("traffic monitor leaked password in preview")
 	}
 
 	// 6. Browser SSH Tunnel Proxy (loopback allowed, SSRF blocked)

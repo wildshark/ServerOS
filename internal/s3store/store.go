@@ -86,8 +86,23 @@ type Store struct {
 	mu          sync.RWMutex
 	filePath    string
 	vault       *security.Vault
+	transport   http.RoundTripper
 	profiles    map[string]S3Profile
 	demoObjects map[string][]byte
+}
+
+// SetTransport configures a custom http.RoundTripper (such as the outgoing traffic monitor).
+func (s *Store) SetTransport(rt http.RoundTripper) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.transport = rt
+}
+
+func (s *Store) client(timeout time.Duration) *http.Client {
+	s.mu.RLock()
+	rt := s.transport
+	s.mu.RUnlock()
+	return &http.Client{Timeout: timeout, Transport: rt}
 }
 
 // NewStore loads or initializes the encrypted S3 profile store.
@@ -337,7 +352,7 @@ func (s *Store) GetObject(ctx context.Context, id, key string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	resp, err := s.client(20 * time.Second).Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +384,7 @@ func (s *Store) PutObject(ctx context.Context, id, key string, data []byte) erro
 	if err != nil {
 		return err
 	}
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	resp, err := s.client(30 * time.Second).Do(req)
 	if err != nil {
 		return err
 	}
@@ -401,7 +416,7 @@ func (s *Store) DeleteObject(ctx context.Context, id, key string) error {
 	if err != nil {
 		return err
 	}
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	resp, err := s.client(15 * time.Second).Do(req)
 	if err != nil {
 		return err
 	}
@@ -437,7 +452,7 @@ func (s *Store) listRemoteObjects(ctx context.Context, p S3Profile, prefix strin
 	if err != nil {
 		return nil, err
 	}
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	resp, err := s.client(15 * time.Second).Do(req)
 	if err != nil {
 		return nil, err
 	}

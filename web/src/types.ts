@@ -142,6 +142,7 @@ export type AppId =
   | 'cron'
   | 'nginx'
   | 'ports'
+  | 'traffic'
   | 'browser'
   | 'disk'
   | 'security'
@@ -223,6 +224,106 @@ export interface SandboxJob {
   error?: string;
   startedAt: string;
   endedAt?: string;
+}
+
+export interface TrafficEntry {
+  id: string;
+  timestamp: string;
+  direction: 'incoming' | 'outgoing' | 'vps';
+  method: string;
+  url: string;
+  protocol: string;
+  sourceIp: string;
+  destIp: string;
+  statusCode: number;
+  durationMs: number;
+  bytesIn: number;
+  bytesOut: number;
+  reqHeaders?: Record<string, string>;
+  respHeaders?: Record<string, string>;
+  reqPreview?: string;
+  respPreview?: string;
+  userAgent?: string;
+  suspicious: boolean;
+  alertReason?: string;
+}
+
+export interface TrafficAlert {
+  id: string;
+  timestamp: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  category: string;
+  direction: string;
+  sourceIp: string;
+  destIp: string;
+  method: string;
+  target: string;
+  description: string;
+  acknowledged: boolean;
+}
+
+export interface TrafficHistoryBucket {
+  bucket: string;
+  requests: number;
+  incoming: number;
+  outgoing: number;
+  errors4xx: number;
+  errors5xx: number;
+  suspicious: number;
+  bytesIn: number;
+  bytesOut: number;
+  totalLatencyMs: number;
+  avgLatencyMs: number;
+}
+
+export interface TrafficEndpointStat {
+  target: string;
+  count: number;
+  errors: number;
+  avgMs: number;
+  bytes: number;
+}
+
+export interface TrafficIPStat {
+  ip: string;
+  requests: number;
+  bytes: number;
+  errors: number;
+}
+
+export interface TrafficAnalytics {
+  totalRequests: number;
+  incomingCount: number;
+  outgoingCount: number;
+  vpsCount: number;
+  activeAlerts: number;
+  totalBytesIn: number;
+  totalBytesOut: number;
+  avgLatencyMs: number;
+  p95LatencyMs: number;
+  status2xx: number;
+  status3xx: number;
+  status4xx: number;
+  status5xx: number;
+  protocols: Record<string, number>;
+  topEndpoints?: TrafficEndpointStat[];
+  topSourceIps?: TrafficIPStat[];
+  topDestIps?: TrafficIPStat[];
+  history: TrafficHistoryBucket[];
+}
+
+export interface TrafficSnapshot {
+  entries: TrafficEntry[];
+  alerts: TrafficAlert[];
+  analytics: TrafficAnalytics;
+}
+
+export interface VPSTrafficSummary {
+  interface: string;
+  rxBytes: number;
+  txBytes: number;
+  activeConns: number;
+  entries: TrafficEntry[];
 }
 
 export type SplitZone = 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
