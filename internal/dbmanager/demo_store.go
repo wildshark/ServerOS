@@ -343,7 +343,7 @@ func (ds *demoStore) seedDefaults() {
 			},
 		},
 		Rows: []map[string]any{
-			{"id": int64(1), "sku": "ZUNO-NVME-2T", "title": " Dedicated NVMe Node 2TB", "price": 189.00, "stock": int64(42), "status": "active"},
+			{"id": int64(1), "sku": "ZUNO-NVME-2T", "title": "Dedicated NVMe Node 2TB", "price": 189.00, "stock": int64(42), "status": "active"},
 			{"id": int64(2), "sku": "ZUNO-K8S-HA", "title": "Managed HA Control Plane", "price": 299.00, "stock": int64(18), "status": "active"},
 			{"id": int64(3), "sku": "ZUNO-BKP-S3", "title": "Immutable S3 Vault 5TB", "price": 79.00, "stock": int64(120), "status": "active"},
 		},
@@ -955,6 +955,7 @@ var (
 	reCreateTable  = regexp.MustCompile(`(?is)^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["` + "`" + `]?([a-zA-Z0-9_]+)["` + "`" + `]?\s*\((.+)\)`)
 	reDropTable    = regexp.MustCompile(`(?is)^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?["` + "`" + `]?([a-zA-Z0-9_]+)["` + "`" + `]?`)
 	reInsertValues = regexp.MustCompile(`(?is)^\s*INSERT\s+INTO\s+["` + "`" + `]?([a-zA-Z0-9_]+)["` + "`" + `]?\s*\(([^)]+)\)\s*VALUES\s*\((.+)\)\s*;?\s*$`)
+	reUpdateSet    = regexp.MustCompile(`(?is)^\s*UPDATE\s+["` + "`" + `]?([a-zA-Z0-9_]+)["` + "`" + `]?\s+SET\s+(.+?)(?:\s+WHERE\s+([a-zA-Z0-9_]+)\s*=\s*'?([^';\s]+)'?)?\s*;?\s*$`)
 	reDeleteWhere  = regexp.MustCompile(`(?is)^\s*DELETE\s+FROM\s+["` + "`" + `]?([a-zA-Z0-9_]+)["` + "`" + `]?(?:\s+WHERE\s+([a-zA-Z0-9_]+)\s*=\s*'?([^';\s]+)'?)?`)
 )
 
@@ -1097,6 +1098,46 @@ func (ds *demoStore) execSQL(profileID string, engine EngineType, dbName, rawSQL
 		return QueryResult{
 			SQL:          rawSQL,
 			RowsAffected: 1,
+			DurationMs:   max(1, time.Since(start).Milliseconds()),
+			ExecutedAt:   time.Now().UTC().Format(time.RFC3339),
+		}, nil
+	}
+
+	// UPDATE SET ... [WHERE ...]
+	if m := reUpdateSet.FindStringSubmatch(trimmed); len(m) >= 3 {
+		tName := m[1]
+		tbl, exists := db.Tables[tName]
+		if !exists {
+			return QueryResult{}, fmt.Errorf("table %q does not exist", tName)
+		}
+		assignments := splitSQLTuple(m[2])
+		updates := make(map[string]any, len(assignments))
+		for _, pair := range assignments {
+			eq := strings.Index(pair, "=")
+			if eq < 0 {
+				continue
+			}
+			col := strings.Trim(strings.TrimSpace(pair[:eq]), "\"`")
+			valRaw := strings.TrimSpace(pair[eq+1:])
+			if strings.EqualFold(valRaw, "NULL") {
+				updates[col] = nil
+			} else {
+				updates[col] = coerceScalar(strings.Trim(valRaw, "'"))
+			}
+		}
+		var updated int64
+		for _, r := range tbl.Rows {
+			if m[3] != "" && formatVal(r[m[3]]) != m[4] {
+				continue
+			}
+			for k, v := range updates {
+				r[k] = v
+			}
+			updated++
+		}
+		return QueryResult{
+			SQL:          rawSQL,
+			RowsAffected: updated,
 			DurationMs:   max(1, time.Since(start).Milliseconds()),
 			ExecutedAt:   time.Now().UTC().Format(time.RFC3339),
 		}, nil

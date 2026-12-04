@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Archive,
@@ -122,23 +122,29 @@ export function DatabaseManagerApp() {
   const [testResult, setTestResult] = useState<string | null>(null);
   const [mfaResolver, setMfaResolver] = useState<((code: string | null) => void) | null>(null);
 
+  const selectedTableRef = useRef<string | null>(selectedTable);
+  selectedTableRef.current = selectedTable;
+
   const loadProfiles = useCallback(async () => {
     setLoading(true);
     try {
       const [list, srvs] = await Promise.all([api.dbListProfiles(), api.listServers().catch(() => [])]);
       setProfiles(list || []);
       setSSHServers(srvs || []);
-      if (list && list.length && !list.some((p) => p.id === activeId)) {
-        const first = list.find((p) => p.connected) || list[0];
-        setActiveId(first.id);
-        setActiveDB(first.defaultDb);
-      }
+      setActiveId((cur) => {
+        if (list && list.length && !list.some((p) => p.id === cur)) {
+          const first = list.find((p) => p.connected) || list[0];
+          setActiveDB(first.defaultDb);
+          return first.id;
+        }
+        return cur;
+      });
     } catch (e) {
       notify(errMsg(e), 'error');
     } finally {
       setLoading(false);
     }
-  }, [activeId]);
+  }, []);
 
   useEffect(() => {
     void loadProfiles();
@@ -152,13 +158,16 @@ export function DatabaseManagerApp() {
       const snap = await api.dbSchema(activeProfile.id, activeDB || activeProfile.defaultDb);
       setSchema(snap);
       if (snap.database && snap.database !== activeDB) setActiveDB(snap.database);
-      if (snap.tables.length && (!selectedTable || !snap.tables.some((t) => t.name === selectedTable))) {
+      const curTable = selectedTableRef.current;
+      if (snap.tables.length && (!curTable || !snap.tables.some((t) => t.name === curTable))) {
         setSelectedTable(snap.tables[0].name);
+      } else if (!snap.tables.length) {
+        setSelectedTable(null);
       }
     } catch (e) {
       notify(`Schema load failed: ${errMsg(e)}`, 'error');
     }
-  }, [activeProfile, activeDB, selectedTable]);
+  }, [activeProfile, activeDB]);
 
   useEffect(() => {
     if (activeProfile) void refreshSchema();
@@ -209,13 +218,17 @@ export function DatabaseManagerApp() {
 
   const deleteProfile = async (p: DBConnectionProfile) => {
     if (!window.confirm(`Delete connection "${p.name}"?`)) return;
-    await api.dbDeleteProfile(p.id);
-    notify(`Deleted connection ${p.name}`, 'success');
-    if (activeId === p.id) {
-      setActiveId('');
-      setSchema(null);
+    try {
+      await api.dbDeleteProfile(p.id);
+      notify(`Deleted connection ${p.name}`, 'success');
+      if (activeId === p.id) {
+        setActiveId('');
+        setSchema(null);
+      }
+      await loadProfiles();
+    } catch (e) {
+      notify(errMsg(e), 'error');
     }
-    void loadProfiles();
   };
 
   const testConn = async () => {

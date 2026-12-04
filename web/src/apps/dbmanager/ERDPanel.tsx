@@ -17,6 +17,10 @@ export function ERDPanel() {
   const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
+    setPositions({});
+  }, [profile.id, db]);
+
+  useEffect(() => {
     if (!schema) return;
     setPositions((prev) => {
       const next: Record<string, { x: number; y: number }> = { ...prev };

@@ -166,7 +166,10 @@ func TestDatabaseTableDataAndQueryStudio(t *testing.T) {
 		t.Fatalf("DeleteRows: del=%d err=%v", delCount, err)
 	}
 
-	// SQL Query Studio + EXPLAIN
+	// SQL Query Studio + UPDATE + EXPLAIN
+	if _, err := mgr.ExecuteSQL(ctx, "db-demo-pg", "zuno_prod", "UPDATE servers SET status = 'online' WHERE id = 3;", false, ""); err != nil {
+		t.Fatalf("ExecuteSQL UPDATE: %v", err)
+	}
 	qRes, err := mgr.ExecuteSQL(ctx, "db-demo-pg", "zuno_prod", "SELECT * FROM servers WHERE status = 'online' LIMIT 10;", false, "")
 	if err != nil || len(qRes.Rows) == 0 {
 		t.Fatalf("ExecuteSQL SELECT: rows=%d err=%v", len(qRes.Rows), err)

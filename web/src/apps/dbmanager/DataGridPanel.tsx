@@ -244,7 +244,7 @@ export function DataGridPanel() {
         <Btn onClick={() => void load()} title="Refresh">
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
         </Btn>
-        <Btn onClick={() => setAddOpen(true)} disabled={!canWrite} variant="primary">
+        <Btn onClick={() => { setNewRow({}); setAddOpen(true); }} disabled={!canWrite} variant="primary">
           <Plus className="w-3.5 h-3.5" /> Add Row
         </Btn>
         <Btn onClick={() => void deleteSelected()} disabled={!canWrite || !selected.size} variant="danger">

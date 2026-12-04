@@ -461,8 +461,9 @@ func (m *Manager) Connect(ctx context.Context, id string) (PublicConnectionProfi
 		return PublicConnectionProfile{}, err
 	}
 
+	poolKey := id + ":" + prof.DefaultDB
 	m.mu.Lock()
-	if old, exists := m.livePools[id]; exists {
+	if old, exists := m.livePools[poolKey]; exists {
 		if old.db != nil {
 			_ = old.db.Close()
 		}
@@ -470,7 +471,7 @@ func (m *Manager) Connect(ctx context.Context, id string) (PublicConnectionProfi
 			_ = old.listener.Close()
 		}
 	}
-	m.livePools[id] = lc
+	m.livePools[poolKey] = lc
 	m.connected[id] = true
 	m.recordAuditLocked("zuno-operator", prof.Role, id, prof.DefaultDB, "CONNECT", prof.Name, "success", fmt.Sprintf("%s:%d", prof.Host, prof.Port))
 	m.mu.Unlock()
@@ -478,18 +479,21 @@ func (m *Manager) Connect(ctx context.Context, id string) (PublicConnectionProfi
 	return prof.Redact(true), nil
 }
 
-// Disconnect closes an active database connection pool.
+// Disconnect closes all active database connection pools for a profile.
 func (m *Manager) Disconnect(id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if lc, ok := m.livePools[id]; ok {
-		if lc.db != nil {
-			_ = lc.db.Close()
+	prefix := id + ":"
+	for key, lc := range m.livePools {
+		if key == id || strings.HasPrefix(key, prefix) {
+			if lc.db != nil {
+				_ = lc.db.Close()
+			}
+			if lc.listener != nil {
+				_ = lc.listener.Close()
+			}
+			delete(m.livePools, key)
 		}
-		if lc.listener != nil {
-			_ = lc.listener.Close()
-		}
-		delete(m.livePools, id)
 	}
 	m.connected[id] = false
 	return nil
@@ -647,15 +651,44 @@ func (m *Manager) getProfile(id string) (ConnectionProfile, *sql.DB, error) {
 		return ConnectionProfile{}, nil, errors.New("database profile not found")
 	}
 	var sqlDB *sql.DB
-	if lc, exists := m.livePools[id]; exists {
+	if lc, exists := m.livePools[id+":"+p.DefaultDB]; exists {
 		sqlDB = lc.db
 	}
 	return p, sqlDB, nil
 }
 
+func (m *Manager) getProfileForDB(ctx context.Context, id, dbName string) (ConnectionProfile, *sql.DB, error) {
+	m.mu.RLock()
+	p, ok := m.profiles[id]
+	isConn := m.connected[id]
+	if dbName == "" {
+		dbName = p.DefaultDB
+	}
+	var sqlDB *sql.DB
+	if lc, exists := m.livePools[id+":"+dbName]; exists {
+		sqlDB = lc.db
+	}
+	m.mu.RUnlock()
+	if !ok {
+		return ConnectionProfile{}, nil, errors.New("database profile not found")
+	}
+	if p.IsDemo || p.Engine == EngineSQLite || !isConn || sqlDB != nil {
+		return p, sqlDB, nil
+	}
+	// Lazily open a pool for the selected database on the same connected server
+	lc, err := m.dialSQL(ctx, p, dbName)
+	if err != nil {
+		return p, nil, err
+	}
+	m.mu.Lock()
+	m.livePools[id+":"+dbName] = lc
+	m.mu.Unlock()
+	return p, lc.db, nil
+}
+
 // GetSchema returns the Database Explorer tree and ERD metadata for a connection and database.
 func (m *Manager) GetSchema(ctx context.Context, profileID, dbName string) (SchemaSnapshot, error) {
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return SchemaSnapshot{}, err
 	}
@@ -714,6 +747,16 @@ func (m *Manager) inspectLiveSchema(ctx context.Context, p ConnectionProfile, db
 						PosY:    float64(60 + (idx/3)*260),
 					})
 					idx++
+				}
+			}
+		}
+		vRows, err := db.QueryContext(ctx, `SELECT table_name, COALESCE(view_definition,'') FROM information_schema.views WHERE table_schema = 'public' ORDER BY table_name`)
+		if err == nil {
+			defer vRows.Close()
+			for vRows.Next() {
+				var vName, vDef string
+				if vRows.Scan(&vName, &vDef) == nil {
+					snap.Views = append(snap.Views, DBObject{Name: vName, Kind: "view", Definition: vDef})
 				}
 			}
 		}
@@ -901,7 +944,7 @@ func (m *Manager) SaveTable(ctx context.Context, profileID, dbName string, schem
 			return err
 		}
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return err
 	}
@@ -933,7 +976,7 @@ func (m *Manager) RenameTable(ctx context.Context, profileID, dbName, oldName, n
 	if err := ValidateIdentifier(newName); err != nil {
 		return err
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return err
 	}
@@ -960,7 +1003,7 @@ func (m *Manager) DuplicateTable(ctx context.Context, profileID, dbName, srcName
 	if err := ValidateIdentifier(dstName); err != nil {
 		return err
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return err
 	}
@@ -988,7 +1031,7 @@ func (m *Manager) DropTable(ctx context.Context, profileID, dbName, tableName, m
 	if err := ValidateIdentifier(tableName); err != nil {
 		return err
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return err
 	}
@@ -1013,7 +1056,7 @@ func (m *Manager) QueryRows(ctx context.Context, profileID, dbName, tableName st
 	if err := ValidateIdentifier(tableName); err != nil {
 		return TableDataResult{}, err
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return TableDataResult{}, err
 	}
@@ -1077,7 +1120,7 @@ func (m *Manager) InsertRows(ctx context.Context, profileID, dbName, tableName s
 	if err := ValidateIdentifier(tableName); err != nil {
 		return 0, err
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return 0, err
 	}
@@ -1136,7 +1179,7 @@ func (m *Manager) UpdateRow(ctx context.Context, profileID, dbName, tableName, p
 			return err
 		}
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return err
 	}
@@ -1181,7 +1224,7 @@ func (m *Manager) DeleteRows(ctx context.Context, profileID, dbName, tableName, 
 	if err := ValidateIdentifier(tableName); err != nil {
 		return 0, err
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return 0, err
 	}
@@ -1216,7 +1259,7 @@ func (m *Manager) DeleteRows(ctx context.Context, profileID, dbName, tableName, 
 
 // ExecuteSQL runs a SQL statement or EXPLAIN query from SQL Query Studio and logs query history.
 func (m *Manager) ExecuteSQL(ctx context.Context, profileID, dbName, sqlQuery string, explainOnly bool, mfaToken string) (QueryResult, error) {
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return QueryResult{}, err
 	}
@@ -1402,7 +1445,7 @@ func (m *Manager) UpsertObject(ctx context.Context, profileID, dbName string, ob
 	if err := ValidateIdentifier(obj.Name); err != nil {
 		return err
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return err
 	}
@@ -1426,7 +1469,7 @@ func (m *Manager) DropObject(ctx context.Context, profileID, dbName, kind, name 
 	if err := ValidateIdentifier(name); err != nil {
 		return err
 	}
-	p, sqlDB, err := m.getProfile(profileID)
+	p, sqlDB, err := m.getProfileForDB(ctx, profileID, dbName)
 	if err != nil {
 		return err
 	}

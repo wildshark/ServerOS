@@ -11,6 +11,7 @@ export function MonitorPanel() {
 
   useEffect(() => {
     let closed = false;
+    setSnap(null);
     void api.dbMonitor(profile.id, db).then((s) => !closed && setSnap(s)).catch(() => undefined);
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
