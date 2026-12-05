@@ -13,23 +13,41 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import type { AppId } from '../types';
 
 export type NotificationLevel = 'success' | 'error' | 'warning' | 'info';
-export type NotificationCategory = 'terminal' | 'deployment' | 'system' | 'database' | 'traffic' | 'upload' | 'action';
+export type NotificationCategory =
+  | 'terminal'
+  | 'deployment'
+  | 'system'
+  | 'database'
+  | 'traffic'
+  | 'upload'
+  | 'hardware'
+  | 'update'
+  | 'action';
+
+export interface NotificationAction {
+  label: string;
+  openApp?: AppId;
+}
 
 export interface ZunoNotificationInput {
   title?: string;
   message: string;
   level?: NotificationLevel;
   category?: NotificationCategory;
+  sourceApp?: string;
   groupKey?: string;
   durationMs?: number;
+  actions?: NotificationAction[];
 }
 
 export interface ZunoNotification extends ZunoNotificationInput {
   id: string;
   level: NotificationLevel;
   category: NotificationCategory;
+  sourceApp: string;
   count: number;
   read: boolean;
   createdAt: string;
@@ -40,6 +58,9 @@ export interface NotificationSettings {
   soundEnabled: boolean;
   desktopEnabled: boolean;
   doNotDisturb: boolean;
+  position: 'top-right' | 'bottom-right';
+  compact: boolean;
+  mutedApps: string[];
 }
 
 const HISTORY_KEY = 'zuno_notifications_v1';
@@ -50,6 +71,9 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   soundEnabled: false,
   desktopEnabled: false,
   doNotDisturb: false,
+  position: 'top-right',
+  compact: false,
+  mutedApps: [],
 };
 
 /** Global helper for any Zuno app or component to emit a real-time notification. */
@@ -61,7 +85,12 @@ function loadSettings(): NotificationSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<NotificationSettings>) };
+    const parsed = JSON.parse(raw) as Partial<NotificationSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      mutedApps: Array.isArray(parsed.mutedApps) ? parsed.mutedApps : [],
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -170,6 +199,21 @@ export function useNotificationCenter() {
     });
   }, []);
 
+  const toggleMuteApp = useCallback((appName: string) => {
+    setSettings((prev) => {
+      const muted = prev.mutedApps.includes(appName)
+        ? prev.mutedApps.filter((a) => a !== appName)
+        : [...prev.mutedApps, appName];
+      const next = { ...prev, mutedApps: muted };
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   const dismissPopup = useCallback((id: string) => {
     const t = timersRef.current.get(id);
     if (t !== undefined) {
@@ -179,19 +223,16 @@ export function useNotificationCenter() {
     setPopups((prev) => prev.filter((p) => p.id !== id));
   }, []);
 
-  const scheduleDismiss = useCallback(
-    (id: string, durationMs: number) => {
-      const prevTimer = timersRef.current.get(id);
-      if (prevTimer !== undefined) window.clearTimeout(prevTimer);
-      if (durationMs <= 0) return;
-      const t = window.setTimeout(() => {
-        timersRef.current.delete(id);
-        setPopups((prev) => prev.filter((p) => p.id !== id));
-      }, durationMs);
-      timersRef.current.set(id, t);
-    },
-    []
-  );
+  const scheduleDismiss = useCallback((id: string, durationMs: number) => {
+    const prevTimer = timersRef.current.get(id);
+    if (prevTimer !== undefined) window.clearTimeout(prevTimer);
+    if (durationMs <= 0) return;
+    const t = window.setTimeout(() => {
+      timersRef.current.delete(id);
+      setPopups((prev) => prev.filter((p) => p.id !== id));
+    }, durationMs);
+    timersRef.current.set(id, t);
+  }, []);
 
   const pausePopup = useCallback((id: string) => {
     const t = timersRef.current.get(id);
@@ -217,6 +258,7 @@ export function useNotificationCenter() {
 
       const level: NotificationLevel = input.level || 'info';
       const category: NotificationCategory = input.category || 'action';
+      const sourceApp = input.sourceApp || input.title || category.toUpperCase();
       const groupKey = input.groupKey || `${category}:${level}:${input.title || message.slice(0, 32)}`;
       const now = new Date().toISOString();
       const id = `notif-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -227,23 +269,21 @@ export function useNotificationCenter() {
         message,
         level,
         category,
+        sourceApp,
         groupKey,
         durationMs: input.durationMs,
+        actions: input.actions,
         count: 1,
         read: false,
         createdAt: now,
       };
 
-      // Group similar unread notifications in history (within last 60s)
       setHistory((prev) => {
         const idx = prev.findIndex(
-          (n) =>
-            !n.read &&
-            n.groupKey === groupKey &&
-            Date.now() - new Date(n.createdAt).getTime() < 60_000
+          (n) => !n.read && n.groupKey === groupKey && Date.now() - new Date(n.createdAt).getTime() < 60_000
         );
         if (idx >= 0) {
-          const updated = { ...prev[idx], message, count: prev[idx].count + 1, createdAt: now };
+          const updated = { ...prev[idx], message, actions: input.actions || prev[idx].actions, count: prev[idx].count + 1, createdAt: now };
           const next = [...prev];
           next.splice(idx, 1);
           return [updated, ...next].slice(0, 100);
@@ -252,13 +292,14 @@ export function useNotificationCenter() {
       });
 
       const cfg = settingsRef.current;
-      if (!cfg.doNotDisturb) {
+      const isAppMuted = cfg.mutedApps.includes(sourceApp);
+      if (!cfg.doNotDisturb && !isAppMuted) {
         let popupId = id;
         setPopups((prev) => {
           const idx = prev.findIndex((p) => p.groupKey === groupKey);
           if (idx >= 0) {
             popupId = prev[idx].id;
-            const updated = { ...prev[idx], message, count: prev[idx].count + 1, createdAt: now };
+            const updated = { ...prev[idx], message, actions: input.actions || prev[idx].actions, count: prev[idx].count + 1, createdAt: now };
             const next = [...prev];
             next[idx] = updated;
             return next;
@@ -323,6 +364,7 @@ export function useNotificationCenter() {
     pausePopup,
     resumePopup,
     updateSettings,
+    toggleMuteApp,
     markRead,
     markAllRead,
     removeHistory,
@@ -330,24 +372,32 @@ export function useNotificationCenter() {
   };
 }
 
-/** Non-intrusive top-right pop-up stack. */
+/** Non-intrusive pop-up stack (top-right default, or bottom-right if configured). */
 export function NotificationPopups({
   popups,
+  settings,
   onDismiss,
   onPause,
   onResume,
   onOpenCenter,
+  onOpenApp,
+  onMuteApp,
 }: {
   popups: ZunoNotification[];
+  settings: NotificationSettings;
   onDismiss: (id: string) => void;
   onPause: (id: string) => void;
   onResume: (id: string) => void;
   onOpenCenter: () => void;
+  onOpenApp: (appId: AppId) => void;
+  onMuteApp: (appName: string) => void;
 }) {
   if (!popups.length) return null;
+  const posCls = settings.position === 'bottom-right' ? 'bottom-14 right-3' : 'top-11 right-3';
+
   return (
     <div
-      className="fixed top-11 right-3 z-[9850] w-80 sm:w-96 flex flex-col gap-2 pointer-events-none"
+      className={`fixed ${posCls} z-[9850] w-80 sm:w-96 flex flex-col gap-2 pointer-events-none`}
       aria-live="polite"
       aria-label="Notifications"
     >
@@ -360,7 +410,9 @@ export function NotificationPopups({
             onMouseEnter={() => onPause(n.id)}
             onMouseLeave={() => onResume(n.id)}
             onClick={onOpenCenter}
-            className={`pointer-events-auto relative overflow-hidden rounded-xl bg-[#0b111e]/95 backdrop-blur-md border ${meta.border} shadow-2xl p-3 cursor-pointer transition-all`}
+            className={`pointer-events-auto relative overflow-hidden rounded-xl bg-[#0b111e]/95 backdrop-blur-md border ${meta.border} shadow-2xl ${
+              settings.compact ? 'p-2' : 'p-3'
+            } cursor-pointer transition-all`}
           >
             <div className={`absolute left-0 top-0 bottom-0 w-1 ${meta.bar}`} />
             <div className="flex items-start gap-2.5 pl-1.5">
@@ -368,7 +420,7 @@ export function NotificationPopups({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[12px] font-semibold text-slate-100 truncate">
-                    {n.title || n.category.toUpperCase()}
+                    {n.title || n.sourceApp}
                   </span>
                   <span className={`text-[9px] px-1.5 py-0.5 rounded uppercase font-mono ${meta.badge}`}>
                     {n.category}
@@ -380,6 +432,36 @@ export function NotificationPopups({
                   )}
                 </div>
                 <p className="text-[11px] text-slate-300 mt-0.5 leading-snug break-words">{n.message}</p>
+                {!settings.compact && (
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                    {n.actions?.map((act) => (
+                      <button
+                        key={act.label}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (act.openApp) onOpenApp(act.openApp);
+                          onDismiss(n.id);
+                        }}
+                        className="px-2 py-0.5 rounded bg-[#367bf0]/20 border border-[#367bf0]/40 text-[#6ea8fe] hover:bg-[#367bf0]/30 text-[10px] font-medium"
+                      >
+                        {act.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onMuteApp(n.sourceApp);
+                        onDismiss(n.id);
+                      }}
+                      className="ml-auto text-[10px] text-slate-500 hover:text-slate-300"
+                      title={`Mute notifications from ${n.sourceApp}`}
+                    >
+                      Mute {n.sourceApp}
+                    </button>
+                  </div>
+                )}
               </div>
               <button
                 type="button"
@@ -440,24 +522,28 @@ export function NotificationBellButton({
   );
 }
 
-/** Slide-down Notification Center drawer with history, filters, and settings. */
+/** Slide-down Notification Center drawer with history, filters, app muting, and display settings. */
 export function NotificationCenterDrawer({
   history,
   settings,
   onUpdateSettings,
+  onToggleMuteApp,
   onMarkRead,
   onMarkAllRead,
   onRemove,
   onClearAll,
+  onOpenApp,
   onClose,
 }: {
   history: ZunoNotification[];
   settings: NotificationSettings;
   onUpdateSettings: (patch: Partial<NotificationSettings>) => void;
+  onToggleMuteApp: (appName: string) => void;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onRemove: (id: string) => void;
   onClearAll: () => void;
+  onOpenApp: (appId: AppId) => void;
   onClose: () => void;
 }) {
   const [filter, setFilter] = useState<'all' | 'unread' | NotificationCategory>('all');
@@ -470,6 +556,12 @@ export function NotificationCenterDrawer({
       return n.category === filter;
     });
   }, [history, filter]);
+
+  const knownApps = useMemo(() => {
+    const set = new Set<string>(settings.mutedApps);
+    history.forEach((n) => set.add(n.sourceApp));
+    return Array.from(set).sort();
+  }, [history, settings.mutedApps]);
 
   const toggleDesktop = async (enabled: boolean) => {
     if (enabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
@@ -484,7 +576,7 @@ export function NotificationCenterDrawer({
 
   return (
     <div
-      className="fixed top-10 right-2.5 z-[9650] w-[360px] sm:w-[410px] max-h-[78vh] flex flex-col rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl overflow-hidden text-slate-200"
+      className="fixed top-10 right-2.5 z-[9650] w-[360px] sm:w-[420px] max-h-[80vh] flex flex-col rounded-xl bg-[#0b111e]/95 backdrop-blur-xl border border-[#367bf0]/40 shadow-2xl overflow-hidden text-slate-200"
       role="dialog"
       aria-label="Notification Center"
     >
@@ -499,7 +591,7 @@ export function NotificationCenterDrawer({
           <button
             type="button"
             onClick={() => setShowSettings((v) => !v)}
-            title="Notification Settings"
+            title="Notification Preferences"
             className={`p-1 rounded ${showSettings ? 'bg-[#367bf0]/25 text-[#6ea8fe]' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'}`}
           >
             <Settings2 className="w-3.5 h-3.5" />
@@ -533,7 +625,7 @@ export function NotificationCenterDrawer({
 
       {/* Settings Drawer */}
       {showSettings && (
-        <div className="p-3 border-b border-slate-800 bg-slate-900/70 space-y-2.5 text-[11px]">
+        <div className="p-3 border-b border-slate-800 bg-slate-900/75 space-y-2.5 text-[11px] max-h-60 overflow-y-auto">
           <div className="flex items-center justify-between">
             <span className="text-slate-300">Auto-dismiss duration</span>
             <select
@@ -549,39 +641,68 @@ export function NotificationCenterDrawer({
               <option value={0}>Manual dismiss</option>
             </select>
           </div>
+          <div className="flex items-center justify-between">
+            <span className="text-slate-300">Pop-up position</span>
+            <select
+              value={settings.position}
+              onChange={(e) => onUpdateSettings({ position: e.target.value as 'top-right' | 'bottom-right' })}
+              className="bg-slate-950 border border-slate-700 rounded px-2 py-0.5 text-slate-200"
+              aria-label="Pop-up position"
+            >
+              <option value="top-right">Top Right</option>
+              <option value="bottom-right">Bottom Right</option>
+            </select>
+          </div>
+          <label className="flex items-center justify-between cursor-pointer">
+            <span className="text-slate-300">Compact pop-up style</span>
+            <input type="checkbox" checked={settings.compact} onChange={(e) => onUpdateSettings({ compact: e.target.checked })} />
+          </label>
           <label className="flex items-center justify-between cursor-pointer">
             <span className="flex items-center gap-1.5 text-slate-300">
               {settings.soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#6ea8fe]" /> : <VolumeX className="w-3.5 h-3.5 text-slate-500" />}
               Sound alerts
             </span>
-            <input
-              type="checkbox"
-              checked={settings.soundEnabled}
-              onChange={(e) => onUpdateSettings({ soundEnabled: e.target.checked })}
-            />
+            <input type="checkbox" checked={settings.soundEnabled} onChange={(e) => onUpdateSettings({ soundEnabled: e.target.checked })} />
           </label>
           <label className="flex items-center justify-between cursor-pointer">
             <span className="text-slate-300">Desktop browser notifications</span>
-            <input
-              type="checkbox"
-              checked={settings.desktopEnabled}
-              onChange={(e) => void toggleDesktop(e.target.checked)}
-            />
+            <input type="checkbox" checked={settings.desktopEnabled} onChange={(e) => void toggleDesktop(e.target.checked)} />
           </label>
           <label className="flex items-center justify-between cursor-pointer">
-            <span className="text-slate-300">Do Not Disturb (suppress pop-ups)</span>
-            <input
-              type="checkbox"
-              checked={settings.doNotDisturb}
-              onChange={(e) => onUpdateSettings({ doNotDisturb: e.target.checked })}
-            />
+            <span className="text-slate-300">Do Not Disturb (suppress all pop-ups)</span>
+            <input type="checkbox" checked={settings.doNotDisturb} onChange={(e) => onUpdateSettings({ doNotDisturb: e.target.checked })} />
           </label>
+
+          {knownApps.length > 0 && (
+            <div className="pt-2 border-t border-slate-800">
+              <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">Mute Specific Applications</div>
+              <div className="flex flex-wrap gap-1.5">
+                {knownApps.map((appName) => {
+                  const muted = settings.mutedApps.includes(appName);
+                  return (
+                    <button
+                      key={appName}
+                      type="button"
+                      onClick={() => onToggleMuteApp(appName)}
+                      className={`px-2 py-0.5 rounded border text-[10px] transition ${
+                        muted
+                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-400 line-through'
+                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-[#367bf0]'
+                      }`}
+                    >
+                      {appName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* Category Filter */}
       <div className="flex items-center gap-1 px-2.5 py-1.5 border-b border-slate-800/80 overflow-x-auto text-[10px]">
-        {(['all', 'unread', 'terminal', 'database', 'traffic', 'upload', 'system'] as const).map((f) => (
+        {(['all', 'unread', 'system', 'hardware', 'update', 'terminal', 'database', 'traffic', 'upload'] as const).map((f) => (
           <button
             key={f}
             type="button"
@@ -616,7 +737,7 @@ export function NotificationCenterDrawer({
                   <div className="flex items-center gap-1.5">
                     {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-[#367bf0] shrink-0" />}
                     <span className="text-[11px] font-semibold text-slate-100 truncate">
-                      {n.title || n.category.toUpperCase()}
+                      {n.title || n.sourceApp}
                     </span>
                     <span className={`text-[9px] px-1 rounded uppercase font-mono ${meta.badge}`}>{n.category}</span>
                     {n.count > 1 && (
@@ -627,6 +748,24 @@ export function NotificationCenterDrawer({
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-300 mt-0.5 break-words">{n.message}</p>
+                  {n.actions && n.actions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {n.actions.map((act) => (
+                        <button
+                          key={act.label}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (act.openApp) onOpenApp(act.openApp);
+                            onClose();
+                          }}
+                          className="px-2 py-0.5 rounded bg-[#367bf0]/20 border border-[#367bf0]/40 text-[#6ea8fe] text-[10px]"
+                        >
+                          {act.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"

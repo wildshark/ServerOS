@@ -15,6 +15,7 @@ import type {
   DBTableSchema,
   DBUser,
   LocalShellInfo,
+  LogErrorReport,
   WSLContainer,
   WSLDistroInfo,
   WSLFileEntry,
@@ -172,6 +173,8 @@ export const api = {
 
   getLogs: (id: string, unit = '', lines = 120) =>
     request<{ logs: string }>(`/api/servers/${id}/logs?unit=${encodeURIComponent(unit)}&lines=${lines}`),
+  checkLogErrors: (id: string, unit = '', lines = 150) =>
+    request<LogErrorReport>(`/api/servers/${id}/logs/errors?unit=${encodeURIComponent(unit)}&lines=${lines}`),
 
   getCron: (id: string) => request<string[]>(`/api/servers/${id}/cron`),
   saveCron: (id: string, lines: string[]) =>

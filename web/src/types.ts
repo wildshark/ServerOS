@@ -615,3 +615,19 @@ export interface WSLFileEntry {
   size: number;
   modTime: string;
 }
+
+export interface LogErrorEntry {
+  id: string;
+  severity: 'critical' | 'error' | 'warning';
+  source: string;
+  message: string;
+}
+
+export interface LogErrorReport {
+  totalScanned: number;
+  criticalCount: number;
+  errorCount: number;
+  warningCount: number;
+  entries: LogErrorEntry[];
+  checkedAt: string;
+}

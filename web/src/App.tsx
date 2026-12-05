@@ -106,6 +106,7 @@ export default function App() {
   const [notifOpen, setNotifOpen] = useState(false);
   const nc = useNotificationCenter();
   const seenTrafficAlertsRef = useRef<Set<string>>(new Set());
+  const seenLogErrorsRef = useRef<Set<string>>(new Set());
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [spotlightQuery, setSpotlightQuery] = useState('');
   const [wallpaperOpen, setWallpaperOpen] = useState(false);
@@ -248,7 +249,9 @@ export default function App() {
               message: `${al.method} ${al.target} (${al.sourceIp}) — ${al.description}`,
               level: al.severity === 'critical' || al.severity === 'high' ? 'error' : 'warning',
               category: 'traffic',
+              sourceApp: 'Traffic Monitor',
               groupKey: `traffic:${al.category}`,
+              actions: [{ label: 'Inspect Traffic', openApp: 'traffic' }],
             });
           }
         });
@@ -258,6 +261,85 @@ export default function App() {
     };
     const t = window.setInterval(() => void checkTraffic(), 15000);
     return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Hardware devices, network, and low-battery monitoring
+  useEffect(() => {
+    const onOffline = () =>
+      nc.notify({
+        title: 'Network Disconnected',
+        message: 'Internet / local network connectivity was lost.',
+        level: 'error',
+        category: 'system',
+        sourceApp: 'Network',
+        groupKey: 'net-status',
+      });
+    const onOnline = () =>
+      nc.notify({
+        title: 'Network Restored',
+        message: 'Network connectivity is back online.',
+        level: 'success',
+        category: 'system',
+        sourceApp: 'Network',
+        groupKey: 'net-status',
+      });
+    const onDeviceChange = () =>
+      nc.notify({
+        title: 'Hardware Device Change',
+        message: 'A peripheral or media device was connected or disconnected.',
+        level: 'info',
+        category: 'hardware',
+        sourceApp: 'Hardware',
+        groupKey: 'hw-change',
+      });
+    const onGamepad = (ev: Event) => {
+      const gp = (ev as GamepadEvent).gamepad;
+      nc.notify({
+        title: ev.type === 'gamepadconnected' ? 'Device Connected' : 'Device Disconnected',
+        message: gp?.id || 'External USB/HID controller',
+        level: 'info',
+        category: 'hardware',
+        sourceApp: 'Hardware',
+      });
+    };
+
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('gamepadconnected', onGamepad);
+    window.addEventListener('gamepaddisconnected', onGamepad);
+    navigator.mediaDevices?.addEventListener?.('devicechange', onDeviceChange);
+
+    let batteryCleanup: (() => void) | undefined;
+    const nav = navigator as unknown as {
+      getBattery?: () => Promise<{ level: number; charging: boolean; addEventListener: (t: string, cb: () => void) => void; removeEventListener: (t: string, cb: () => void) => void }>;
+    };
+    nav.getBattery?.().then((bat) => {
+      const checkBat = () => {
+        if (!bat.charging && bat.level <= 0.2) {
+          nc.notify({
+            title: 'Low Battery',
+            message: `Battery at ${Math.round(bat.level * 100)}%. Connect power soon.`,
+            level: 'warning',
+            category: 'hardware',
+            sourceApp: 'Power',
+            groupKey: 'low-battery',
+          });
+        }
+      };
+      checkBat();
+      bat.addEventListener('levelchange', checkBat);
+      batteryCleanup = () => bat.removeEventListener('levelchange', checkBat);
+    }).catch(() => undefined);
+
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('gamepadconnected', onGamepad);
+      window.removeEventListener('gamepaddisconnected', onGamepad);
+      navigator.mediaDevices?.removeEventListener?.('devicechange', onDeviceChange);
+      batteryCleanup?.();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -289,12 +371,69 @@ export default function App() {
 
   const activeServer = useMemo(() => servers.find((s) => s.id === activeId) || null, [servers, activeId]);
 
+  // Poll connected server logs for system errors & notify user
+  useEffect(() => {
+    if (!activeServer || !activeServer.connected) return;
+    const scanLogs = async () => {
+      try {
+        const rep = await api.checkLogErrors(activeServer.id, '', 150);
+        (rep.entries || []).forEach((entry) => {
+          const key = `${activeServer.id}:${entry.id}`;
+          if (seenLogErrorsRef.current.has(key)) return;
+          seenLogErrorsRef.current.add(key);
+          if (entry.severity === 'warning') return;
+          nc.notify({
+            title: `${entry.severity === 'critical' ? 'Critical System Error' : 'System Log Error'} (${activeServer.name})`,
+            message: `[${entry.source}] ${entry.message.slice(0, 180)}`,
+            level: 'error',
+            category: 'system',
+            sourceApp: 'System Logs',
+            groupKey: `syslog:${activeServer.id}:${entry.source}`,
+            actions: [{ label: 'View Logs', openApp: 'logs' }],
+          });
+        });
+      } catch {
+        // ignore transient SSH log poll errors
+      }
+    };
+    void scanLogs();
+    const t = window.setInterval(() => void scanLogs(), 20000);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeServer?.id, activeServer?.connected]);
+
   useEffect(() => {
     if (!activeServer || !activeServer.connected) {
       setOverview(null);
       return;
     }
-    void api.overview(activeServer.id).then(setOverview).catch(() => setOverview(null));
+    void api.overview(activeServer.id).then((ov) => {
+      setOverview(ov);
+      const memPct = Number(ov.memTotal) > 0 ? (Number(ov.memUsed) / Number(ov.memTotal)) * 100 : 0;
+      if (memPct >= 88) {
+        nc.notify({
+          title: `High Memory Usage (${activeServer.name})`,
+          message: `RAM usage is at ${memPct.toFixed(0)}% (${ov.memUsed}/${ov.memTotal} MB).`,
+          level: 'warning',
+          category: 'system',
+          sourceApp: 'System Health',
+          groupKey: `mem:${activeServer.id}`,
+          actions: [{ label: 'Open Task Manager', openApp: 'tasks' }],
+        });
+      }
+      const diskPct = parseFloat(String(ov.diskPct || '0'));
+      if (diskPct >= 90) {
+        nc.notify({
+          title: `Low Disk Space (${activeServer.name})`,
+          message: `Root filesystem is ${ov.diskPct} full (${ov.diskUsed}/${ov.diskTotal}).`,
+          level: 'warning',
+          category: 'system',
+          sourceApp: 'System Health',
+          groupKey: `disk:${activeServer.id}`,
+          actions: [{ label: 'Open Disk', openApp: 'disk' }],
+        });
+      }
+    }).catch(() => setOverview(null));
   }, [activeServer]);
 
   const openApp = (appId: AppId, props?: Record<string, string>) => {
@@ -499,9 +638,17 @@ export default function App() {
       }}
       onContextMenu={(e) => {
         const target = e.target as HTMLElement;
-        const inputEl = target.closest('input, textarea') as HTMLInputElement | HTMLTextAreaElement | null;
+        // Let Monaco Editor handle its own rich Cut/Copy/Paste context menu
+        if (target.closest('.monaco-editor')) return;
+
+        const inputEl =
+          (target.closest('input, textarea') as HTMLInputElement | HTMLTextAreaElement | null) ||
+          (target.closest('.xterm')?.querySelector('textarea.xterm-helper-textarea') as HTMLTextAreaElement | null);
+        const inWindow = Boolean(target.closest('[data-zuno-window], [role="dialog"]'));
         const selectedText = window.getSelection()?.toString() ?? '';
-        if (inputEl || selectedText) {
+
+        if (inputEl || selectedText || inWindow) {
+          if (target.closest('button, select') && !selectedText) return;
           e.preventDefault();
           e.stopPropagation();
           setCtxMenu(null);
@@ -516,7 +663,8 @@ export default function App() {
           });
           return;
         }
-        if (target.closest('button, select')) return;
+
+        if (target.closest('button, select, header, nav')) return;
         e.preventDefault();
         setClipMenu(null);
         setCtxMenu({ x: Math.min(e.clientX, window.innerWidth - 210), y: Math.min(e.clientY, window.innerHeight - 130) });
@@ -1133,10 +1281,13 @@ export default function App() {
 
       <NotificationPopups
         popups={nc.popups}
+        settings={nc.settings}
         onDismiss={nc.dismissPopup}
         onPause={nc.pausePopup}
         onResume={nc.resumePopup}
         onOpenCenter={() => setNotifOpen(true)}
+        onOpenApp={(appId) => openApp(appId)}
+        onMuteApp={nc.toggleMuteApp}
       />
 
       {notifOpen && (
@@ -1144,10 +1295,12 @@ export default function App() {
           history={nc.history}
           settings={nc.settings}
           onUpdateSettings={nc.updateSettings}
+          onToggleMuteApp={nc.toggleMuteApp}
           onMarkRead={nc.markRead}
           onMarkAllRead={nc.markAllRead}
           onRemove={nc.removeHistory}
           onClearAll={nc.clearHistory}
+          onOpenApp={(appId) => openApp(appId)}
           onClose={() => setNotifOpen(false)}
         />
       )}

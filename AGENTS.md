@@ -163,6 +163,18 @@ Maintain:
 
 ---
 
+## handoff.md
+
+Track: 
+
+- The goal
+- Where things stand
+- Files involved
+- What changed
+- What failed + Why
+- Next stop
+---
+
 ## uml.html
 
 Maintain:

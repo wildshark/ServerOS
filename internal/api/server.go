@@ -486,6 +486,16 @@ func (s *Server) dispatchModule(w http.ResponseWriter, r *http.Request, sess ssh
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"logs": out})
 
+	case "logs/errors":
+		unit := r.URL.Query().Get("unit")
+		lines, _ := strconv.Atoi(r.URL.Query().Get("lines"))
+		report, err := modules.CheckLogErrors(ctx, sess, unit, lines)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, report)
+
 	case "cron":
 		if r.Method == http.MethodGet {
 			lines, err := modules.GetCron(ctx, sess)

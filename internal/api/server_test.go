@@ -97,6 +97,7 @@ func TestAPIWorkflowAndSecurity(t *testing.T) {
 		"/api/servers/srv-demo-prod/services",
 		"/api/servers/srv-demo-prod/docker",
 		"/api/servers/srv-demo-prod/logs",
+		"/api/servers/srv-demo-prod/logs/errors",
 		"/api/servers/srv-demo-prod/cron",
 		"/api/servers/srv-demo-prod/nginx",
 		"/api/servers/srv-demo-prod/ports",

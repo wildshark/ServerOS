@@ -175,6 +175,7 @@ export function DesktopWindow({
 
   return (
     <div
+      data-zuno-window="true"
       onMouseDown={onFocus}
       style={style}
       className={`fixed flex flex-col rounded-xl overflow-hidden backdrop-blur-xl transition-shadow ${

@@ -2,10 +2,13 @@ package modules
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path"
 	"strings"
+	"time"
 
 	"zuno/internal/security"
 	"zuno/internal/sshcore"
@@ -192,6 +195,104 @@ func GetLogs(ctx context.Context, s sshcore.Session, unit string, lines int) (st
 		return "", err
 	}
 	return res.Stdout, nil
+}
+
+// LogErrorEntry describes a detected error, critical failure, or warning in system logs.
+type LogErrorEntry struct {
+	ID       string `json:"id"`
+	Severity string `json:"severity"` // "critical" | "error" | "warning"
+	Source   string `json:"source"`
+	Message  string `json:"message"`
+}
+
+// LogErrorReport summarizes system log anomalies for automated alerting.
+type LogErrorReport struct {
+	TotalScanned  int             `json:"totalScanned"`
+	CriticalCount int             `json:"criticalCount"`
+	ErrorCount    int             `json:"errorCount"`
+	WarningCount  int             `json:"warningCount"`
+	Entries       []LogErrorEntry `json:"entries"`
+	CheckedAt     string          `json:"checkedAt"`
+}
+
+// CheckLogErrors scans recent system logs for critical, error, and warning events.
+func CheckLogErrors(ctx context.Context, s sshcore.Session, unit string, lines int) (LogErrorReport, error) {
+	if lines <= 0 || lines > 500 {
+		lines = 150
+	}
+	raw, err := GetLogs(ctx, s, unit, lines)
+	if err != nil {
+		return LogErrorReport{}, err
+	}
+	return ParseLogErrors(raw), nil
+}
+
+// ParseLogErrors classifies log lines into critical, error, and warning entries.
+func ParseLogErrors(raw string) LogErrorReport {
+	report := LogErrorReport{
+		Entries:   []LogErrorEntry{},
+		CheckedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	seen := make(map[string]bool)
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		report.TotalScanned++
+		low := strings.ToLower(trimmed)
+
+		sev := ""
+		switch {
+		case strings.Contains(low, "panic") || strings.Contains(low, "fatal") || strings.Contains(low, "emerg") || strings.Contains(low, "crit") || strings.Contains(low, "oom-killer") || strings.Contains(low, "segfault"):
+			sev = "critical"
+		case strings.Contains(low, "error") || strings.Contains(low, " err ") || strings.Contains(low, "failed") || strings.Contains(low, "exception") || strings.Contains(low, "connection refused"):
+			sev = "error"
+		case strings.Contains(low, "warn") || strings.Contains(low, "timeout") || strings.Contains(low, "denied"):
+			sev = "warning"
+		}
+		if sev == "" {
+			continue
+		}
+
+		sum := sha256.Sum256([]byte(trimmed))
+		id := hex.EncodeToString(sum[:8])
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+
+		source := extractLogSource(trimmed)
+		switch sev {
+		case "critical":
+			report.CriticalCount++
+		case "error":
+			report.ErrorCount++
+		case "warning":
+			report.WarningCount++
+		}
+		report.Entries = append(report.Entries, LogErrorEntry{
+			ID:       id,
+			Severity: sev,
+			Source:   source,
+			Message:  trimmed,
+		})
+	}
+	return report
+}
+
+func extractLogSource(line string) string {
+	fields := strings.Fields(line)
+	for _, f := range fields {
+		if strings.HasSuffix(f, ":") && !strings.Contains(f, "://") && len(f) > 2 {
+			clean := strings.TrimSuffix(f, ":")
+			if idx := strings.Index(clean, "["); idx > 0 {
+				clean = clean[:idx]
+			}
+			return clean
+		}
+	}
+	return "system"
 }
 
 // GetCron returns the current user's crontab lines.

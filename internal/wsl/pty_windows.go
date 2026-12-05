@@ -31,11 +31,6 @@ const (
 	extendedStartupInfoPresent       = 0x00080000
 )
 
-type coord struct {
-	X int16
-	Y int16
-}
-
 type startupInfoEx struct {
 	StartupInfo   windows.StartupInfo
 	AttributeList uintptr

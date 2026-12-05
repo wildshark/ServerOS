@@ -2,6 +2,17 @@ import { Clipboard, Copy, Scissors, CheckSquare } from 'lucide-react';
 
 let memoryClipboard = '';
 
+if (typeof document !== 'undefined') {
+  document.addEventListener('copy', () => {
+    const sel = window.getSelection()?.toString();
+    if (sel) memoryClipboard = sel;
+  });
+  document.addEventListener('cut', () => {
+    const sel = window.getSelection()?.toString();
+    if (sel) memoryClipboard = sel;
+  });
+}
+
 export async function writeClipboardText(text: string): Promise<boolean> {
   if (!text) return false;
   memoryClipboard = text;
@@ -100,6 +111,20 @@ export function ClipboardContextMenu({
     if (!el || !state.isEditable) return;
     const clip = await readClipboardText();
     if (!clip) {
+      onClose();
+      return;
+    }
+    // For xterm.js helper textarea, dispatch a synthetic paste event so xterm forwards it to the PTY
+    if (el.classList.contains('xterm-helper-textarea')) {
+      el.focus();
+      try {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', clip);
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      } catch {
+        setNativeInputValue(el, clip);
+      }
+      onNotify('Pasted into terminal');
       onClose();
       return;
     }

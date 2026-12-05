@@ -1,19 +1,46 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Save, ShieldAlert, Trash2 } from 'lucide-react';
 import { api } from '../api';
-import type { NginxSite } from '../types';
+import { pushNotification } from '../components/NotificationCenter';
+import type { LogErrorReport, NginxSite } from '../types';
 
 export function LogsApp({ serverId }: { serverId: string }) {
   const [unit, setUnit] = useState('');
   const [logs, setLogs] = useState('');
   const [search, setSearch] = useState('');
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const [errorReport, setErrorReport] = useState<LogErrorReport | null>(null);
 
   const load = async () => {
     try {
-      const res = await api.getLogs(serverId, unit.trim(), 150);
+      const [res, rep] = await Promise.all([
+        api.getLogs(serverId, unit.trim(), 150),
+        api.checkLogErrors(serverId, unit.trim(), 150).catch(() => null),
+      ]);
       setLogs(res.logs || '');
+      if (rep) setErrorReport(rep);
     } catch (e) {
       setLogs((e as Error).message);
+    }
+  };
+
+  const scanErrors = async () => {
+    try {
+      const rep = await api.checkLogErrors(serverId, unit.trim(), 200);
+      setErrorReport(rep);
+      const totalIssues = rep.criticalCount + rep.errorCount;
+      pushNotification({
+        title: totalIssues > 0 ? 'System Log Errors Detected' : 'System Logs Healthy',
+        message:
+          totalIssues > 0
+            ? `Found ${rep.criticalCount} critical, ${rep.errorCount} error, and ${rep.warningCount} warning entries across ${rep.totalScanned} lines.`
+            : `Scanned ${rep.totalScanned} log lines — no critical or error entries found (${rep.warningCount} warnings).`,
+        level: rep.criticalCount > 0 || rep.errorCount > 0 ? 'error' : rep.warningCount > 0 ? 'warning' : 'success',
+        category: 'system',
+        sourceApp: 'System Logs',
+      });
+    } catch (e) {
+      pushNotification({ title: 'Log Scan Failed', message: (e as Error).message, level: 'error', category: 'system', sourceApp: 'System Logs' });
     }
   };
 
@@ -21,33 +48,68 @@ export function LogsApp({ serverId }: { serverId: string }) {
     void load();
   }, [serverId]);
 
+  const classifyLine = (line: string): 'critical' | 'error' | 'warning' | 'normal' => {
+    const low = line.toLowerCase();
+    if (/panic|fatal|emerg|crit|oom-killer|segfault/.test(low)) return 'critical';
+    if (/error|\berr\b|failed|exception|connection refused/.test(low)) return 'error';
+    if (/warn|timeout|denied/.test(low)) return 'warning';
+    return 'normal';
+  };
+
   const lines = logs
     .split('\n')
-    .filter((l) => !search || l.toLowerCase().includes(search.toLowerCase()));
+    .filter((l) => !search || l.toLowerCase().includes(search.toLowerCase()))
+    .filter((l) => !errorsOnly || classifyLine(l) !== 'normal');
 
   return (
     <div className="flex flex-col h-full text-xs">
-      <div className="flex items-center gap-2 p-2.5 border-b border-slate-800 bg-slate-900/60">
+      <div className="flex flex-wrap items-center gap-2 p-2.5 border-b border-slate-800 bg-slate-900/60">
         <input
           placeholder="Unit (e.g. nginx.service)"
           value={unit}
           onChange={(e) => setUnit(e.target.value)}
-          className="w-48 bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-slate-200 focus:outline-none focus:border-amber-500"
+          className="w-44 bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-slate-200 focus:outline-none focus:border-amber-500"
         />
         <input
           placeholder="Filter log lines..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-slate-200 focus:outline-none focus:border-amber-500"
+          className="flex-1 min-w-[140px] bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-slate-200 focus:outline-none focus:border-amber-500"
         />
+        <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+          <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} />
+          Errors Only
+        </label>
+        <button onClick={() => void scanErrors()} className="px-2.5 py-1.5 rounded bg-rose-500/15 border border-rose-500/40 text-rose-400 font-medium hover:bg-rose-500/25 flex items-center gap-1">
+          <ShieldAlert className="w-3.5 h-3.5" /> Check Errors
+        </button>
         <button onClick={() => void load()} className="px-2.5 py-1.5 rounded bg-amber-500 text-slate-950 font-medium hover:bg-amber-400 flex items-center gap-1">
           <RefreshCw className="w-3.5 h-3.5" /> Fetch
         </button>
       </div>
+      {errorReport && (
+        <div className="flex items-center gap-3 px-3 py-1.5 border-b border-slate-800/80 bg-[#0b111e] text-[11px] font-mono">
+          <span className="text-slate-400">Scanned {errorReport.totalScanned} lines:</span>
+          <span className="text-rose-400 flex items-center gap-1"><ShieldAlert className="w-3 h-3" /> {errorReport.criticalCount} critical</span>
+          <span className="text-rose-300">{errorReport.errorCount} errors</span>
+          <span className="text-amber-400 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> {errorReport.warningCount} warnings</span>
+        </div>
+      )}
       <div className="flex-1 overflow-auto bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-300 space-y-0.5">
-        {lines.map((l, idx) => (
-          <div key={idx} className="hover:bg-slate-900/80 px-1 rounded">{l}</div>
-        ))}
+        {lines.map((l, idx) => {
+          const sev = classifyLine(l);
+          const cls =
+            sev === 'critical'
+              ? 'bg-rose-500/15 text-rose-300 border-l-2 border-rose-500'
+              : sev === 'error'
+              ? 'bg-rose-500/10 text-rose-400'
+              : sev === 'warning'
+              ? 'bg-amber-500/10 text-amber-300'
+              : 'hover:bg-slate-900/80';
+          return (
+            <div key={idx} className={`px-1.5 py-0.5 rounded ${cls}`}>{l}</div>
+          );
+        })}
       </div>
     </div>
   );
